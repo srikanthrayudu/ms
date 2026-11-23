@@ -23,6 +23,7 @@
       <a href="/payments">💳 Payments</a>
       {{if eq .User.Role "driver"}}<a href="/driver">🟢 Drive</a>{{end}}
       <a href="/ops" style="color:var(--purple-l);font-weight:600;">⚡ Ops</a>
+      <button class="sound-toggle-btn" id="sound-btn" onclick="toggleSound()" title="Toggle Audio Chimes">🔊</button>
       <span id="notif-badge" class="notif-badge hidden">0</span>
       <button class="notif-read-btn" data-on:click="@post('/api/notifications/read')" title="Mark all read">✓</button>
       <button class="btn sm ghost" data-on:click="@post('/api/logout')">Sign out</button>
@@ -41,7 +42,27 @@
     document.querySelectorAll('.topnav a').forEach(function(a) {
       if (a.getAttribute('href') === p) a.classList.add('nav-active');
     });
+
+    var sndBtn = document.getElementById('sound-btn');
+    if (sndBtn) {
+      var isMuted = localStorage.getItem('sw_sound') === 'false';
+      sndBtn.textContent = isMuted ? '🔇' : '🔊';
+      window.soundEnabled = !isMuted;
+    }
   })();
+
+  window.toggleSound = function() {
+    window.soundEnabled = !window.soundEnabled;
+    localStorage.setItem('sw_sound', window.soundEnabled ? 'true' : 'false');
+    var btn = document.getElementById('sound-btn');
+    if (btn) btn.textContent = window.soundEnabled ? '🔊' : '🔇';
+    if (window.showToast) {
+      window.showToast(window.soundEnabled ? 'Sound effects enabled' : 'Sound effects muted', 'info');
+    }
+    if (window.soundEnabled && window.playChime) {
+      window.playChime('click');
+    }
+  };
   </script>
 </body>
 </html>{{end}}

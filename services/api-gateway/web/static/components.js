@@ -347,6 +347,81 @@ rocket('sw-driver-avatar', {
   },
 });
 
+// ─── Native Web Audio & Toast System ─────────────────────────────────────────
+let audioCtx = null;
+window.soundEnabled = localStorage.getItem('sw_sound') !== 'false';
+
+window.playChime = function(type) {
+  if (!window.soundEnabled) return;
+  try {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    gain.gain.setValueAtTime(0.01, now);
+
+    if (type === 'matched') {
+      // Cheerful 2-tone chime (523Hz -> 659Hz)
+      osc.frequency.setValueAtTime(523.25, now);
+      osc.frequency.exponentialRampToValueAtTime(659.25, now + 0.12);
+      gain.gain.exponentialRampToValueAtTime(0.14, now + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
+      osc.start(now);
+      osc.stop(now + 0.38);
+    } else if (type === 'request') {
+      // Soft rising chime
+      osc.frequency.setValueAtTime(349.23, now);
+      osc.frequency.exponentialRampToValueAtTime(587.33, now + 0.18);
+      gain.gain.exponentialRampToValueAtTime(0.12, now + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+      osc.start(now);
+      osc.stop(now + 0.32);
+    } else if (type === 'arrived') {
+      // Celebratory bell
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(587.33, now);
+      osc.frequency.exponentialRampToValueAtTime(880, now + 0.15);
+      gain.gain.exponentialRampToValueAtTime(0.18, now + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+      osc.start(now);
+      osc.stop(now + 0.55);
+    } else {
+      // Subtle click
+      osc.frequency.setValueAtTime(850, now);
+      gain.gain.exponentialRampToValueAtTime(0.05, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      osc.start(now);
+      osc.stop(now + 0.08);
+    }
+  } catch(e) {}
+};
+
+window.showToast = function(msg, type = 'info', duration = 3500) {
+  let container = document.getElementById('toast-container');
+  if (!container) {
+    container = document.createElement('div');
+    container.id = 'toast-container';
+    container.className = 'toast-container';
+    document.body.appendChild(container);
+  }
+  const toast = document.createElement('div');
+  toast.className = `sw-toast sw-toast-${type}`;
+  const icon = type === 'success' ? '✅' : type === 'warning' ? '🔥' : type === 'danger' ? '🚨' : '⚡';
+  toast.innerHTML = `<span class="toast-icon">${icon}</span><span class="toast-msg">${msg}</span><span class="toast-close" onclick="this.parentElement.remove()">×</span>`;
+  container.appendChild(toast);
+  setTimeout(() => {
+    toast.classList.add('hide');
+    setTimeout(() => toast.remove(), 280);
+  }, duration);
+};
+
 // ─── Wire Rocket components into existing pages ────────────────────────────
 // The booking page and ride page use vanilla JS for map interaction,
 // but we enhance them with Rocket components after DOMContentLoaded.
@@ -362,6 +437,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const cards = grid.querySelectorAll('sw-ride-type-card, .ride-type-card');
       cards.forEach(c => c.removeAttribute('selected'));
       e.target.setAttribute('selected', 'true');
+      if (window.playChime) window.playChime('click');
     });
   }
 
@@ -376,7 +452,16 @@ document.addEventListener('DOMContentLoaded', () => {
   // Ride page: wire backend SSE status updates to <sw-eta-counter>
   // The backend calls window.onRideStatusUpdate(st, driverName, vehicle, fare, surge)
   const originalStatusUpdate = window.onRideStatusUpdate;
-  window.onRideStatusUpdate = function(st, driverName, vehicle, fare, surge) {
+  window.onRideStatusUpdate = function(st, driverName, vehicle, fare, surge, rating) {
+    // Play appropriate sound chime and toast on state change
+    if (st === 'MATCHED') {
+      if (window.playChime) window.playChime('matched');
+      if (window.showToast) window.showToast(`Driver matched! ${driverName || 'Driver'} is on the way.`, 'success');
+    } else if (st === 'COMPLETED') {
+      if (window.playChime) window.playChime('arrived');
+      if (window.showToast) window.showToast('You have arrived safely at your destination!', 'success');
+    }
+
     // Update rocket ETA counter
     const eta = document.querySelector('sw-eta-counter');
     if (eta) eta.setAttribute('status', st);
@@ -405,7 +490,7 @@ document.addEventListener('DOMContentLoaded', () => {
       avatar.setAttribute('online', isActive ? 'true' : '');
     }
 
-    if (originalStatusUpdate) originalStatusUpdate(st, driverName, vehicle, fare, surge);
+    if (originalStatusUpdate) originalStatusUpdate(st, driverName, vehicle, fare, surge, rating);
   };
 
   // Ride page: wire star rating component

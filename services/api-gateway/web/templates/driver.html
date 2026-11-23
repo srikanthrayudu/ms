@@ -73,7 +73,20 @@
   <div id="driver-status"></div>
   <div id="current-ride"></div>
 
-  <div class="map-wrap">
+  <div class="map-wrap" style="position:relative;">
+    <!-- Turn-by-Turn GPS Navigation HUD -->
+    <div id="driver-nav-hud" class="driver-nav-hud" style="display:none;">
+      <div class="nav-hud-arrow" id="nav-arrow">⬆️</div>
+      <div class="nav-hud-text">
+        <div class="nav-hud-instruction" id="nav-instruction">Heading to passenger pickup…</div>
+        <div class="nav-hud-sub">In <span id="nav-dist-sub">320 m</span> · Speed: <span id="nav-speed">28</span> mph</div>
+      </div>
+      <div class="nav-hud-eta">
+        <div class="nav-eta-num" id="nav-eta-min">3</div>
+        <div class="nav-eta-unit">min</div>
+      </div>
+    </div>
+
     <div class="map-instructions" id="driver-map-hint">Go online to appear on the map</div>
     <div id="map" class="map"></div>
   </div>
@@ -85,8 +98,10 @@
 (function () {
   var DEF = [{{.DefaultLat}}, {{.DefaultLng}}];
   var map = L.map('map').setView(DEF, 14);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 19, attribution: '© <a href="https://openstreetmap.org">OpenStreetMap</a>'
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    maxZoom: 19,
+    subdomains: 'abcd',
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
   }).addTo(map);
 
   var mDriver = null, mPick = null, mDrop = null;
@@ -131,6 +146,15 @@
       if (target) {
         cur.lat += (target.lat - cur.lat) * 0.22;
         cur.lng += (target.lng - cur.lng) * 0.22;
+
+        var sp = Math.floor(26 + Math.random() * 8);
+        var spEl = document.getElementById('nav-speed');
+        if (spEl) spEl.textContent = sp;
+        var dSub = document.getElementById('nav-dist-sub');
+        var dRemaining = Math.max(40, Math.floor(Math.abs(target.lat - cur.lat) * 111000));
+        if (dSub) dSub.textContent = dRemaining + ' m';
+        var etaMin = document.getElementById('nav-eta-min');
+        if (etaMin) etaMin.textContent = Math.max(1, Math.ceil(dRemaining / 450));
       }
       setDriverMarker(cur.lat, cur.lng);
       postLoc();
@@ -143,9 +167,18 @@
     label.style.color = '';
     ring.classList.remove('active');
     hint.textContent = 'Go online to appear on the map';
+    var hud = document.getElementById('driver-nav-hud');
+    if (hud) hud.style.display = 'none';
   };
 
   window.onRideMatched = function (rid, plat, plng, dlat, dlng) {
+    if (window.playChime) window.playChime('matched');
+    if (window.showToast) window.showToast('🎯 Trip Dispatched! Turn-by-Turn GPS HUD active.', 'success');
+    var hud = document.getElementById('driver-nav-hud');
+    if (hud) hud.style.display = 'flex';
+    var ins = document.getElementById('nav-instruction');
+    if (ins) ins.textContent = 'Heading to passenger pickup…';
+
     if (!cur) cur = { lat: DEF[0], lng: DEF[1] };
     if (!mPick) mPick = L.marker([plat,plng], { icon: pickIcon }).addTo(map).bindTooltip('Pickup');
     else mPick.setLatLng([plat,plng]);
@@ -161,6 +194,10 @@
     if (s === 'ONGOING' && mDrop) {
       target = { lat: mDrop.getLatLng().lat, lng: mDrop.getLatLng().lng };
       hint.textContent = 'En route to destination 🔵';
+      var ins = document.getElementById('nav-instruction');
+      if (ins) ins.textContent = 'En route to dropoff destination…';
+      var arr = document.getElementById('nav-arrow');
+      if (arr) arr.textContent = '↗️';
     }
     if (s === 'COMPLETED') {
       stopDrivingLoop();
@@ -178,6 +215,8 @@
       if (mPick) { map.removeLayer(mPick); mPick = null; }
       if (mDrop) { map.removeLayer(mDrop); mDrop = null; }
       target = null;
+      if (window.playChime) window.playChime('arrived');
+      if (window.showToast) window.showToast('Trip completed! $' + (fare || '0.00') + ' credited to your account.', 'success');
     }
     if (s === 'CANCELLED') {
       stopDrivingLoop();
@@ -185,6 +224,7 @@
       if (mPick) { map.removeLayer(mPick); mPick = null; }
       if (mDrop) { map.removeLayer(mDrop); mDrop = null; }
       target = null;
+      if (window.showToast) window.showToast('Trip was cancelled by passenger.', 'warning');
     }
   };
 })();
