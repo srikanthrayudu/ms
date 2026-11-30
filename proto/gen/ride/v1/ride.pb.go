@@ -768,6 +768,102 @@ func (x *ListMyRidesResponse) GetRides() []*Ride {
 	return nil
 }
 
+type AcceptRideRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	DriverId      string                 `protobuf:"bytes,2,opt,name=driver_id,json=driverId,proto3" json:"driver_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *AcceptRideRequest) Reset() {
+	*x = AcceptRideRequest{}
+	mi := &file_ride_v1_ride_proto_msgTypes[8]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *AcceptRideRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*AcceptRideRequest) ProtoMessage() {}
+
+func (x *AcceptRideRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ride_v1_ride_proto_msgTypes[8]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use AcceptRideRequest.ProtoReflect.Descriptor instead.
+func (*AcceptRideRequest) Descriptor() ([]byte, []int) {
+	return file_ride_v1_ride_proto_rawDescGZIP(), []int{8}
+}
+
+func (x *AcceptRideRequest) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *AcceptRideRequest) GetDriverId() string {
+	if x != nil {
+		return x.DriverId
+	}
+	return ""
+}
+
+type ListOpenRidesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Limit         int32                  `protobuf:"varint,1,opt,name=limit,proto3" json:"limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListOpenRidesRequest) Reset() {
+	*x = ListOpenRidesRequest{}
+	mi := &file_ride_v1_ride_proto_msgTypes[9]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListOpenRidesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListOpenRidesRequest) ProtoMessage() {}
+
+func (x *ListOpenRidesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_ride_v1_ride_proto_msgTypes[9]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListOpenRidesRequest.ProtoReflect.Descriptor instead.
+func (*ListOpenRidesRequest) Descriptor() ([]byte, []int) {
+	return file_ride_v1_ride_proto_rawDescGZIP(), []int{9}
+}
+
+func (x *ListOpenRidesRequest) GetLimit() int32 {
+	if x != nil {
+		return x.Limit
+	}
+	return 0
+}
+
 type SurgeZone struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	CellId        string                 `protobuf:"bytes,1,opt,name=cell_id,json=cellId,proto3" json:"cell_id,omitempty"`
@@ -782,7 +878,7 @@ type SurgeZone struct {
 
 func (x *SurgeZone) Reset() {
 	*x = SurgeZone{}
-	mi := &file_ride_v1_ride_proto_msgTypes[8]
+	mi := &file_ride_v1_ride_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -794,7 +890,7 @@ func (x *SurgeZone) String() string {
 func (*SurgeZone) ProtoMessage() {}
 
 func (x *SurgeZone) ProtoReflect() protoreflect.Message {
-	mi := &file_ride_v1_ride_proto_msgTypes[8]
+	mi := &file_ride_v1_ride_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -807,7 +903,7 @@ func (x *SurgeZone) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SurgeZone.ProtoReflect.Descriptor instead.
 func (*SurgeZone) Descriptor() ([]byte, []int) {
-	return file_ride_v1_ride_proto_rawDescGZIP(), []int{8}
+	return file_ride_v1_ride_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *SurgeZone) GetCellId() string {
@@ -860,7 +956,7 @@ type GetSurgeZonesRequest struct {
 
 func (x *GetSurgeZonesRequest) Reset() {
 	*x = GetSurgeZonesRequest{}
-	mi := &file_ride_v1_ride_proto_msgTypes[9]
+	mi := &file_ride_v1_ride_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -872,7 +968,7 @@ func (x *GetSurgeZonesRequest) String() string {
 func (*GetSurgeZonesRequest) ProtoMessage() {}
 
 func (x *GetSurgeZonesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_ride_v1_ride_proto_msgTypes[9]
+	mi := &file_ride_v1_ride_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -885,7 +981,7 @@ func (x *GetSurgeZonesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSurgeZonesRequest.ProtoReflect.Descriptor instead.
 func (*GetSurgeZonesRequest) Descriptor() ([]byte, []int) {
-	return file_ride_v1_ride_proto_rawDescGZIP(), []int{9}
+	return file_ride_v1_ride_proto_rawDescGZIP(), []int{11}
 }
 
 type GetSurgeZonesResponse struct {
@@ -897,7 +993,7 @@ type GetSurgeZonesResponse struct {
 
 func (x *GetSurgeZonesResponse) Reset() {
 	*x = GetSurgeZonesResponse{}
-	mi := &file_ride_v1_ride_proto_msgTypes[10]
+	mi := &file_ride_v1_ride_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -909,7 +1005,7 @@ func (x *GetSurgeZonesResponse) String() string {
 func (*GetSurgeZonesResponse) ProtoMessage() {}
 
 func (x *GetSurgeZonesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_ride_v1_ride_proto_msgTypes[10]
+	mi := &file_ride_v1_ride_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -922,7 +1018,7 @@ func (x *GetSurgeZonesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetSurgeZonesResponse.ProtoReflect.Descriptor instead.
 func (*GetSurgeZonesResponse) Descriptor() ([]byte, []int) {
-	return file_ride_v1_ride_proto_rawDescGZIP(), []int{10}
+	return file_ride_v1_ride_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *GetSurgeZonesResponse) GetZones() []*SurgeZone {
@@ -985,7 +1081,12 @@ const file_ride_v1_ride_proto_rawDesc = "" +
 	"\x04role\x18\x02 \x01(\tR\x04role\x12\x14\n" +
 	"\x05limit\x18\x03 \x01(\x05R\x05limit\":\n" +
 	"\x13ListMyRidesResponse\x12#\n" +
-	"\x05rides\x18\x01 \x03(\v2\r.ride.v1.RideR\x05rides\"\xc8\x01\n" +
+	"\x05rides\x18\x01 \x03(\v2\r.ride.v1.RideR\x05rides\"@\n" +
+	"\x11AcceptRideRequest\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x1b\n" +
+	"\tdriver_id\x18\x02 \x01(\tR\bdriverId\",\n" +
+	"\x14ListOpenRidesRequest\x12\x14\n" +
+	"\x05limit\x18\x01 \x01(\x05R\x05limit\"\xc8\x01\n" +
 	"\tSurgeZone\x12\x17\n" +
 	"\acell_id\x18\x01 \x01(\tR\x06cellId\x12\x1d\n" +
 	"\n" +
@@ -1017,13 +1118,16 @@ const file_ride_v1_ride_proto_rawDesc = "" +
 	"\rRIDER_PENDING\x10\x00\x12\x12\n" +
 	"\x0eRIDER_ON_BOARD\x10\x01\x12\x11\n" +
 	"\rRIDER_DROPPED\x10\x02\x12\x13\n" +
-	"\x0fRIDER_CANCELLED\x10\x032\xda\x02\n" +
+	"\x0fRIDER_CANCELLED\x10\x032\xe1\x03\n" +
 	"\vRideService\x129\n" +
 	"\vRequestRide\x12\x1b.ride.v1.RequestRideRequest\x1a\r.ride.v1.Ride\x121\n" +
 	"\aGetRide\x12\x17.ride.v1.GetRideRequest\x1a\r.ride.v1.Ride\x12C\n" +
 	"\x10UpdateRideStatus\x12 .ride.v1.UpdateRideStatusRequest\x1a\r.ride.v1.Ride\x12H\n" +
 	"\vListMyRides\x12\x1b.ride.v1.ListMyRidesRequest\x1a\x1c.ride.v1.ListMyRidesResponse\x12N\n" +
-	"\rGetSurgeZones\x12\x1d.ride.v1.GetSurgeZonesRequest\x1a\x1e.ride.v1.GetSurgeZonesResponseB\x1dZ\x1bms/proto/gen/ride/v1;ridev1b\x06proto3"
+	"\rGetSurgeZones\x12\x1d.ride.v1.GetSurgeZonesRequest\x1a\x1e.ride.v1.GetSurgeZonesResponse\x127\n" +
+	"\n" +
+	"AcceptRide\x12\x1a.ride.v1.AcceptRideRequest\x1a\r.ride.v1.Ride\x12L\n" +
+	"\rListOpenRides\x12\x1d.ride.v1.ListOpenRidesRequest\x1a\x1c.ride.v1.ListMyRidesResponseB\x1dZ\x1bms/proto/gen/ride/v1;ridev1b\x06proto3"
 
 var (
 	file_ride_v1_ride_proto_rawDescOnce sync.Once
@@ -1038,7 +1142,7 @@ func file_ride_v1_ride_proto_rawDescGZIP() []byte {
 }
 
 var file_ride_v1_ride_proto_enumTypes = make([]protoimpl.EnumInfo, 3)
-var file_ride_v1_ride_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
+var file_ride_v1_ride_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
 var file_ride_v1_ride_proto_goTypes = []any{
 	(RideStatus)(0),                 // 0: ride.v1.RideStatus
 	(RideType)(0),                   // 1: ride.v1.RideType
@@ -1051,9 +1155,11 @@ var file_ride_v1_ride_proto_goTypes = []any{
 	(*UpdateRideStatusRequest)(nil), // 8: ride.v1.UpdateRideStatusRequest
 	(*ListMyRidesRequest)(nil),      // 9: ride.v1.ListMyRidesRequest
 	(*ListMyRidesResponse)(nil),     // 10: ride.v1.ListMyRidesResponse
-	(*SurgeZone)(nil),               // 11: ride.v1.SurgeZone
-	(*GetSurgeZonesRequest)(nil),    // 12: ride.v1.GetSurgeZonesRequest
-	(*GetSurgeZonesResponse)(nil),   // 13: ride.v1.GetSurgeZonesResponse
+	(*AcceptRideRequest)(nil),       // 11: ride.v1.AcceptRideRequest
+	(*ListOpenRidesRequest)(nil),    // 12: ride.v1.ListOpenRidesRequest
+	(*SurgeZone)(nil),               // 13: ride.v1.SurgeZone
+	(*GetSurgeZonesRequest)(nil),    // 14: ride.v1.GetSurgeZonesRequest
+	(*GetSurgeZonesResponse)(nil),   // 15: ride.v1.GetSurgeZonesResponse
 }
 var file_ride_v1_ride_proto_depIdxs = []int32{
 	3,  // 0: ride.v1.Rider.pickup:type_name -> ride.v1.GeoPoint
@@ -1070,19 +1176,23 @@ var file_ride_v1_ride_proto_depIdxs = []int32{
 	0,  // 11: ride.v1.UpdateRideStatusRequest.status:type_name -> ride.v1.RideStatus
 	2,  // 12: ride.v1.UpdateRideStatusRequest.rider_status:type_name -> ride.v1.RiderStatus
 	6,  // 13: ride.v1.ListMyRidesResponse.rides:type_name -> ride.v1.Ride
-	11, // 14: ride.v1.GetSurgeZonesResponse.zones:type_name -> ride.v1.SurgeZone
+	13, // 14: ride.v1.GetSurgeZonesResponse.zones:type_name -> ride.v1.SurgeZone
 	5,  // 15: ride.v1.RideService.RequestRide:input_type -> ride.v1.RequestRideRequest
 	7,  // 16: ride.v1.RideService.GetRide:input_type -> ride.v1.GetRideRequest
 	8,  // 17: ride.v1.RideService.UpdateRideStatus:input_type -> ride.v1.UpdateRideStatusRequest
 	9,  // 18: ride.v1.RideService.ListMyRides:input_type -> ride.v1.ListMyRidesRequest
-	12, // 19: ride.v1.RideService.GetSurgeZones:input_type -> ride.v1.GetSurgeZonesRequest
-	6,  // 20: ride.v1.RideService.RequestRide:output_type -> ride.v1.Ride
-	6,  // 21: ride.v1.RideService.GetRide:output_type -> ride.v1.Ride
-	6,  // 22: ride.v1.RideService.UpdateRideStatus:output_type -> ride.v1.Ride
-	10, // 23: ride.v1.RideService.ListMyRides:output_type -> ride.v1.ListMyRidesResponse
-	13, // 24: ride.v1.RideService.GetSurgeZones:output_type -> ride.v1.GetSurgeZonesResponse
-	20, // [20:25] is the sub-list for method output_type
-	15, // [15:20] is the sub-list for method input_type
+	14, // 19: ride.v1.RideService.GetSurgeZones:input_type -> ride.v1.GetSurgeZonesRequest
+	11, // 20: ride.v1.RideService.AcceptRide:input_type -> ride.v1.AcceptRideRequest
+	12, // 21: ride.v1.RideService.ListOpenRides:input_type -> ride.v1.ListOpenRidesRequest
+	6,  // 22: ride.v1.RideService.RequestRide:output_type -> ride.v1.Ride
+	6,  // 23: ride.v1.RideService.GetRide:output_type -> ride.v1.Ride
+	6,  // 24: ride.v1.RideService.UpdateRideStatus:output_type -> ride.v1.Ride
+	10, // 25: ride.v1.RideService.ListMyRides:output_type -> ride.v1.ListMyRidesResponse
+	15, // 26: ride.v1.RideService.GetSurgeZones:output_type -> ride.v1.GetSurgeZonesResponse
+	6,  // 27: ride.v1.RideService.AcceptRide:output_type -> ride.v1.Ride
+	10, // 28: ride.v1.RideService.ListOpenRides:output_type -> ride.v1.ListMyRidesResponse
+	22, // [22:29] is the sub-list for method output_type
+	15, // [15:22] is the sub-list for method input_type
 	15, // [15:15] is the sub-list for extension type_name
 	15, // [15:15] is the sub-list for extension extendee
 	0,  // [0:15] is the sub-list for field type_name
@@ -1099,7 +1209,7 @@ func file_ride_v1_ride_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_ride_v1_ride_proto_rawDesc), len(file_ride_v1_ride_proto_rawDesc)),
 			NumEnums:      3,
-			NumMessages:   11,
+			NumMessages:   13,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

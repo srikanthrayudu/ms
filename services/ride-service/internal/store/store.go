@@ -218,6 +218,55 @@ func (s *Store) ListByUser(ctx context.Context, userID, role string, limit int) 
 	return rides, rows.Err()
 }
 
+// DriverHasActiveRide reports whether the driver is already assigned to a ride
+// that is MATCHED, ON_THE_WAY or ONGOING (status 2, 3, 4).
+func (s *Store) DriverHasActiveRide(ctx context.Context, driverID string) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(1) FROM rides WHERE driver_id=? AND status IN (2, 3, 4)`, driverID).Scan(&n)
+	if err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
+// ClaimRide atomically assigns a REQUESTED, unassigned ride to driverID and
+// moves it to MATCHED. Returns ErrNotFound if the ride is gone or was already
+// claimed by another driver.
+func (s *Store) ClaimRide(ctx context.Context, rideID, driverID string) error {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE rides SET driver_id=?, status=2 WHERE id=? AND status=1 AND driver_id=''`,
+		driverID, rideID)
+	if err != nil {
+		return err
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// ListOpenRides returns REQUESTED rides with no driver, newest first.
+func (s *Store) ListOpenRides(ctx context.Context, limit int) ([]*Ride, error) {
+	rows, err := s.db.QueryContext(ctx,
+		`SELECT `+rideColumns+` FROM rides WHERE status=1 AND driver_id='' ORDER BY requested_at DESC LIMIT ?`,
+		limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var rides []*Ride
+	for rows.Next() {
+		r, err := scanRide(rows)
+		if err != nil {
+			return nil, err
+		}
+		rides = append(rides, r)
+	}
+	return rides, rows.Err()
+}
+
 // ─── Pool-specific queries ─────────────────────────────────────────────────
 
 // PoolableRide is a pool trip that has an open seat and whose pickup is within

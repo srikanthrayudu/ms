@@ -164,6 +164,7 @@ func (a *App) Routes() http.Handler {
 	// Ride API
 	mux.HandleFunc("POST /api/rides", a.requireAuthAPI(a.apiRequestRide))
 	mux.HandleFunc("GET /api/rides/{id}/stream", a.requireAuthAPI(a.apiRideStream))
+	mux.HandleFunc("POST /api/rides/{id}/accept", a.requireAuthAPI(a.apiRideAccept))
 	mux.HandleFunc("POST /api/rides/{id}/start", a.requireAuthAPI(a.apiRideStart))
 	mux.HandleFunc("POST /api/rides/{id}/pickup", a.requireAuthAPI(a.apiRidePickup))
 	mux.HandleFunc("POST /api/rides/{id}/complete", a.requireAuthAPI(a.apiRideComplete))

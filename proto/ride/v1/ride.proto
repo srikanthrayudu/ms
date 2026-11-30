@@ -11,6 +11,10 @@ service RideService {
   rpc UpdateRideStatus(UpdateRideStatusRequest) returns (Ride);
   rpc ListMyRides(ListMyRidesRequest)         returns (ListMyRidesResponse);
   rpc GetSurgeZones(GetSurgeZonesRequest)     returns (GetSurgeZonesResponse);
+  // AcceptRide lets an online driver claim a REQUESTED ride (first accept wins).
+  rpc AcceptRide(AcceptRideRequest)           returns (Ride);
+  // ListOpenRides returns REQUESTED rides still waiting for a driver.
+  rpc ListOpenRides(ListOpenRidesRequest)     returns (ListMyRidesResponse);
 }
 
 // ─── Enums ────────────────────────────────────────────────────────────────
@@ -102,6 +106,15 @@ message ListMyRidesRequest {
 
 message ListMyRidesResponse {
   repeated Ride rides = 1;
+}
+
+message AcceptRideRequest {
+  string id        = 1;
+  string driver_id = 2;
+}
+
+message ListOpenRidesRequest {
+  int32 limit = 1;
 }
 
 message SurgeZone {

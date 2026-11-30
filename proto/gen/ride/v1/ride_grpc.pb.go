@@ -24,6 +24,8 @@ const (
 	RideService_UpdateRideStatus_FullMethodName = "/ride.v1.RideService/UpdateRideStatus"
 	RideService_ListMyRides_FullMethodName      = "/ride.v1.RideService/ListMyRides"
 	RideService_GetSurgeZones_FullMethodName    = "/ride.v1.RideService/GetSurgeZones"
+	RideService_AcceptRide_FullMethodName       = "/ride.v1.RideService/AcceptRide"
+	RideService_ListOpenRides_FullMethodName    = "/ride.v1.RideService/ListOpenRides"
 )
 
 // RideServiceClient is the client API for RideService service.
@@ -37,6 +39,10 @@ type RideServiceClient interface {
 	UpdateRideStatus(ctx context.Context, in *UpdateRideStatusRequest, opts ...grpc.CallOption) (*Ride, error)
 	ListMyRides(ctx context.Context, in *ListMyRidesRequest, opts ...grpc.CallOption) (*ListMyRidesResponse, error)
 	GetSurgeZones(ctx context.Context, in *GetSurgeZonesRequest, opts ...grpc.CallOption) (*GetSurgeZonesResponse, error)
+	// AcceptRide lets an online driver claim a REQUESTED ride (first accept wins).
+	AcceptRide(ctx context.Context, in *AcceptRideRequest, opts ...grpc.CallOption) (*Ride, error)
+	// ListOpenRides returns REQUESTED rides still waiting for a driver.
+	ListOpenRides(ctx context.Context, in *ListOpenRidesRequest, opts ...grpc.CallOption) (*ListMyRidesResponse, error)
 }
 
 type rideServiceClient struct {
@@ -97,6 +103,26 @@ func (c *rideServiceClient) GetSurgeZones(ctx context.Context, in *GetSurgeZones
 	return out, nil
 }
 
+func (c *rideServiceClient) AcceptRide(ctx context.Context, in *AcceptRideRequest, opts ...grpc.CallOption) (*Ride, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Ride)
+	err := c.cc.Invoke(ctx, RideService_AcceptRide_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *rideServiceClient) ListOpenRides(ctx context.Context, in *ListOpenRidesRequest, opts ...grpc.CallOption) (*ListMyRidesResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(ListMyRidesResponse)
+	err := c.cc.Invoke(ctx, RideService_ListOpenRides_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RideServiceServer is the server API for RideService service.
 // All implementations must embed UnimplementedRideServiceServer
 // for forward compatibility.
@@ -108,6 +134,10 @@ type RideServiceServer interface {
 	UpdateRideStatus(context.Context, *UpdateRideStatusRequest) (*Ride, error)
 	ListMyRides(context.Context, *ListMyRidesRequest) (*ListMyRidesResponse, error)
 	GetSurgeZones(context.Context, *GetSurgeZonesRequest) (*GetSurgeZonesResponse, error)
+	// AcceptRide lets an online driver claim a REQUESTED ride (first accept wins).
+	AcceptRide(context.Context, *AcceptRideRequest) (*Ride, error)
+	// ListOpenRides returns REQUESTED rides still waiting for a driver.
+	ListOpenRides(context.Context, *ListOpenRidesRequest) (*ListMyRidesResponse, error)
 	mustEmbedUnimplementedRideServiceServer()
 }
 
@@ -132,6 +162,12 @@ func (UnimplementedRideServiceServer) ListMyRides(context.Context, *ListMyRidesR
 }
 func (UnimplementedRideServiceServer) GetSurgeZones(context.Context, *GetSurgeZonesRequest) (*GetSurgeZonesResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetSurgeZones not implemented")
+}
+func (UnimplementedRideServiceServer) AcceptRide(context.Context, *AcceptRideRequest) (*Ride, error) {
+	return nil, status.Error(codes.Unimplemented, "method AcceptRide not implemented")
+}
+func (UnimplementedRideServiceServer) ListOpenRides(context.Context, *ListOpenRidesRequest) (*ListMyRidesResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListOpenRides not implemented")
 }
 func (UnimplementedRideServiceServer) mustEmbedUnimplementedRideServiceServer() {}
 func (UnimplementedRideServiceServer) testEmbeddedByValue()                     {}
@@ -244,6 +280,42 @@ func _RideService_GetSurgeZones_Handler(srv interface{}, ctx context.Context, de
 	return interceptor(ctx, in, info, handler)
 }
 
+func _RideService_AcceptRide_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(AcceptRideRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RideServiceServer).AcceptRide(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RideService_AcceptRide_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RideServiceServer).AcceptRide(ctx, req.(*AcceptRideRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _RideService_ListOpenRides_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListOpenRidesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RideServiceServer).ListOpenRides(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: RideService_ListOpenRides_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RideServiceServer).ListOpenRides(ctx, req.(*ListOpenRidesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // RideService_ServiceDesc is the grpc.ServiceDesc for RideService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -270,6 +342,14 @@ var RideService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetSurgeZones",
 			Handler:    _RideService_GetSurgeZones_Handler,
+		},
+		{
+			MethodName: "AcceptRide",
+			Handler:    _RideService_AcceptRide_Handler,
+		},
+		{
+			MethodName: "ListOpenRides",
+			Handler:    _RideService_ListOpenRides_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

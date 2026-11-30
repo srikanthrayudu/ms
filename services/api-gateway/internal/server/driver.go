@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/nats-io/nats.go"
 	"github.com/starfederation/datastar-go/datastar"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	"ms/api-gateway/internal/auth"
 	driverv1 "ms/proto/gen/driver/v1"
@@ -107,6 +110,8 @@ func (a *App) apiDriverStream(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	// Show rides waiting for a driver so this driver can accept one.
+	a.pushRideOffers(r.Context(), sse, user.ID)
 
 	sub, err := a.nc.Subscribe("rides.>", func(m *nats.Msg) {
 		if sse.IsClosed() {
@@ -120,16 +125,99 @@ func (a *App) apiDriverStream(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return
 		}
-		if ride.GetDriverId() != user.ID {
-			return
+		mine := ride.GetDriverId() == user.ID
+		if mine {
+			sendDriverRide(sse, ride)
 		}
-		sendDriverRide(sse, ride)
+		// New request, or a request taken/cancelled: refresh the offers list.
+		switch ride.GetStatus() {
+		case ridev1.RideStatus_REQUESTED, ridev1.RideStatus_MATCHED,
+			ridev1.RideStatus_CANCELLED, ridev1.RideStatus_COMPLETED:
+			a.pushRideOffers(context.Background(), sse, user.ID)
+		}
 	})
 	if err == nil {
 		defer sub.Unsubscribe()
 	}
 
 	<-r.Context().Done()
+}
+
+// apiRideAccept lets the logged-in driver claim a waiting ride.
+func (a *App) apiRideAccept(w http.ResponseWriter, r *http.Request) {
+	user := auth.FromContext(r.Context())
+	ride, err := a.clients.Ride.AcceptRide(r.Context(), &ridev1.AcceptRideRequest{
+		Id: r.PathValue("id"), DriverId: user.ID,
+	})
+	sse := datastar.NewSSE(w, r)
+	if err != nil {
+		msg := "Could not accept this ride. Please try again."
+		if st, ok := status.FromError(err); ok && st.Code() != codes.Internal && st.Code() != codes.Unavailable {
+			msg = st.Message()
+		}
+		_ = sse.PatchElements(fmt.Sprintf(`<div id="driver-status" class="status error">%s</div>`, escapeHTML(msg)))
+		a.pushRideOffers(r.Context(), sse, user.ID)
+		return
+	}
+	_ = sse.PatchElements(`<div id="driver-status"></div>`)
+	_ = sse.PatchElements(`<div id="ride-offers"></div>`)
+	sendDriverRide(sse, ride)
+}
+
+// pushRideOffers renders the #ride-offers panel: open ride requests the driver
+// can accept, or nothing while the driver is busy with a trip.
+func (a *App) pushRideOffers(ctx context.Context, sse *datastar.ServerSentEventGenerator, driverID string) {
+	if sse.IsClosed() {
+		return
+	}
+	if list, err := a.clients.Ride.ListMyRides(ctx, &ridev1.ListMyRidesRequest{
+		UserId: driverID, Role: "driver", Limit: 5,
+	}); err == nil {
+		for _, ride := range list.GetRides() {
+			if isActiveRide(ride.GetStatus()) {
+				_ = sse.PatchElements(`<div id="ride-offers"></div>`)
+				return
+			}
+		}
+	}
+	open, err := a.clients.Ride.ListOpenRides(ctx, &ridev1.ListOpenRidesRequest{Limit: 10})
+	if err != nil {
+		a.log.Warn("list open rides", "err", err)
+		return
+	}
+	_ = sse.PatchElements(renderRideOffers(open.GetRides(), driverID))
+}
+
+// renderRideOffers returns the #ride-offers element listing acceptable rides.
+func renderRideOffers(rides []*ridev1.Ride, driverID string) string {
+	var b strings.Builder
+	n := 0
+	for _, ride := range rides {
+		if ride.GetPassengerId() == driverID {
+			continue // can't accept your own request
+		}
+		n++
+		kind := "Solo"
+		if ride.GetType() == ridev1.RideType_POOL {
+			kind = "Pool"
+		}
+		fmt.Fprintf(&b, `<div class="ride-card" style="margin-bottom:10px;">
+			<div class="ride-card-header">
+				<h3>New ride request</h3>
+				<div><span class="badge">%s · %.1f km</span></div>
+			</div>
+			<div class="coords"><span class="dot dot-green"></span> %.5f, %.5f</div>
+			<div class="coords"><span class="dot dot-indigo"></span> %.5f, %.5f</div>
+			<div class="controls"><button class="btn success sm" data-on:click="@post('/api/rides/%s/accept')">Accept ride ✓</button></div>
+		</div>`, kind, ride.GetDistanceMeters()/1000,
+			ride.GetPickup().GetLatitude(), ride.GetPickup().GetLongitude(),
+			ride.GetDropoff().GetLatitude(), ride.GetDropoff().GetLongitude(),
+			ride.GetId())
+	}
+	if n == 0 {
+		return `<div id="ride-offers"><p class="muted" style="margin:8px 0 16px;">No ride requests right now. Go online and new requests will appear here.</p></div>`
+	}
+	return `<div id="ride-offers">` + b.String() + `</div>`
 }
 
 // sendDriverRide pushes the current-ride panel and imperative map calls.

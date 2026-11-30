@@ -206,12 +206,73 @@ func (s *Server) RequestRide(ctx context.Context, req *ridev1.RequestRideRequest
 
 	s.log.Info("ride created", "id", r.ID, "type", rideType, "passenger", r.PassengerID)
 
-	if s.tryMatchDriver(ctx, r) {
-		s.publishEvent(r, ridev1.RideStatus_MATCHED)
-	} else {
-		s.publishEvent(r, ridev1.RideStatus_REQUESTED)
-	}
+	// The ride stays REQUESTED and is broadcast to online drivers, who accept
+	// it explicitly via AcceptRide (first accept wins).
+	s.publishEvent(r, ridev1.RideStatus_REQUESTED)
 	return s.rideWithRiders(ctx, r), nil
+}
+
+// ─── AcceptRide ───────────────────────────────────────────────────────────
+
+func (s *Server) AcceptRide(ctx context.Context, req *ridev1.AcceptRideRequest) (*ridev1.Ride, error) {
+	driverID := req.GetDriverId()
+	if req.GetId() == "" || driverID == "" {
+		return nil, status.Error(codes.InvalidArgument, "ride id and driver id are required")
+	}
+	if s.driverClient != nil {
+		avail, err := s.driverClient.GetAvailability(ctx, &driverv1.GetAvailabilityRequest{Id: driverID})
+		if err != nil {
+			return nil, status.Error(codes.FailedPrecondition, "driver profile not found")
+		}
+		if !avail.GetIsAvailable() {
+			return nil, status.Error(codes.FailedPrecondition, "go online before accepting rides")
+		}
+	}
+	if busy, err := s.repo.DriverHasActiveRide(ctx, driverID); err != nil {
+		return nil, status.Error(codes.Internal, "failed to check driver state")
+	} else if busy {
+		return nil, status.Error(codes.FailedPrecondition, "finish your current trip first")
+	}
+
+	r, err := s.repo.Get(ctx, req.GetId())
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, status.Error(codes.NotFound, "ride not found")
+		}
+		return nil, status.Error(codes.Internal, "failed to look up ride")
+	}
+	if r.PassengerID == driverID {
+		return nil, status.Error(codes.FailedPrecondition, "you cannot accept your own ride")
+	}
+	if err := s.repo.ClaimRide(ctx, r.ID, driverID); err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, status.Error(codes.FailedPrecondition, "ride is no longer available")
+		}
+		return nil, status.Error(codes.Internal, "failed to accept ride")
+	}
+	r.DriverID = driverID
+	r.Status = int(ridev1.RideStatus_MATCHED)
+	s.log.Info("ride accepted", "ride_id", r.ID, "driver", driverID, "type", r.RideType)
+	s.publishEvent(r, ridev1.RideStatus_MATCHED)
+	return s.rideWithRiders(ctx, r), nil
+}
+
+// ─── ListOpenRides ────────────────────────────────────────────────────────
+
+func (s *Server) ListOpenRides(ctx context.Context, req *ridev1.ListOpenRidesRequest) (*ridev1.ListMyRidesResponse, error) {
+	limit := int(req.GetLimit())
+	if limit <= 0 || limit > 50 {
+		limit = 10
+	}
+	rides, err := s.repo.ListOpenRides(ctx, limit)
+	if err != nil {
+		return nil, status.Error(codes.Internal, "failed to list open rides")
+	}
+	out := make([]*ridev1.Ride, 0, len(rides))
+	for _, r := range rides {
+		out = append(out, s.rideWithRiders(ctx, r))
+	}
+	return &ridev1.ListMyRidesResponse{Rides: out}, nil
 }
 
 // tryJoinPool attempts to find an existing open pool trip the passenger can join.
@@ -369,46 +430,6 @@ func (s *Server) ListMyRides(ctx context.Context, req *ridev1.ListMyRidesRequest
 		out = append(out, s.rideWithRiders(ctx, r))
 	}
 	return &ridev1.ListMyRidesResponse{Rides: out}, nil
-}
-
-// ─── Matching ─────────────────────────────────────────────────────────────
-
-func (s *Server) tryMatchDriver(ctx context.Context, r *store.Ride) bool {
-	if s.locationClient == nil || s.driverClient == nil {
-		return false
-	}
-	nearby, err := s.locationClient.GetNearbyDrivers(ctx, &locationv1.GetNearbyDriversRequest{
-		Latitude: r.PickupLat, Longitude: r.PickupLng,
-		RadiusMeters: matchRadiusMeters, Limit: matchLimit,
-	})
-	if err != nil {
-		s.log.Warn("get nearby drivers", "err", err)
-		return false
-	}
-	for _, d := range nearby.GetDrivers() {
-		driverID := d.GetDriverId()
-		// Atomic driver lock prevents race conditions during concurrent matching
-		unlock, err := s.locker.TryLock(ctx, "driver:"+driverID, 10*time.Second)
-		if err != nil {
-			continue
-		}
-		avail, err := s.driverClient.GetAvailability(ctx, &driverv1.GetAvailabilityRequest{Id: driverID})
-		if err != nil || !avail.GetIsAvailable() {
-			unlock()
-			continue
-		}
-		r.DriverID = driverID
-		r.Status = int(ridev1.RideStatus_MATCHED)
-		if err := s.repo.Update(ctx, r); err != nil {
-			r.DriverID = ""
-			r.Status = int(ridev1.RideStatus_REQUESTED)
-			unlock()
-			return false
-		}
-		s.log.Info("ride matched", "ride_id", r.ID, "driver", r.DriverID, "type", r.RideType, "surge", r.SurgeMultiplier)
-		return true
-	}
-	return false
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────

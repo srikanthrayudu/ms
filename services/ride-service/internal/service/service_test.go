@@ -84,7 +84,7 @@ func rideReq(passengerID string) *ridev1.RequestRideRequest {
 
 // ── tests ──────────────────────────────────────────────────────────────────
 
-func TestRequestRide_Matched(t *testing.T) {
+func TestRequestRide_WaitsForAccept(t *testing.T) {
 	loc := &fakeLocationClient{drivers: []*locationv1.NearbyDriver{nearbyDriver("drv_1")}}
 	drv := &fakeDriverClient{available: map[string]bool{"drv_1": true}}
 	svc := newSvc(t, loc, drv)
@@ -93,14 +93,56 @@ func TestRequestRide_Matched(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RequestRide: %v", err)
 	}
-	if resp.GetStatus() != ridev1.RideStatus_MATCHED {
-		t.Errorf("expected MATCHED, got %v", resp.GetStatus())
+	if resp.GetStatus() != ridev1.RideStatus_REQUESTED {
+		t.Errorf("expected REQUESTED until a driver accepts, got %v", resp.GetStatus())
 	}
-	if resp.GetDriverId() != "drv_1" {
-		t.Errorf("expected drv_1, got %s", resp.GetDriverId())
+	if resp.GetDriverId() != "" {
+		t.Errorf("driver should be unset before accept, got %s", resp.GetDriverId())
 	}
 	if resp.GetDistanceMeters() <= 0 {
 		t.Error("distance should be positive")
+	}
+}
+
+func TestAcceptRide(t *testing.T) {
+	drv := &fakeDriverClient{available: map[string]bool{"drv_1": true, "drv_2": true, "drv_off": false}}
+	svc := newSvc(t, nil, drv)
+	ctx := context.Background()
+
+	ride, _ := svc.RequestRide(ctx, rideReq("p_1"))
+
+	open, err := svc.ListOpenRides(ctx, &ridev1.ListOpenRidesRequest{})
+	if err != nil || len(open.GetRides()) != 1 {
+		t.Fatalf("ListOpenRides: got %d rides, err %v", len(open.GetRides()), err)
+	}
+
+	if _, err := svc.AcceptRide(ctx, &ridev1.AcceptRideRequest{Id: ride.GetId(), DriverId: "drv_off"}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("offline driver: expected FailedPrecondition, got %v", err)
+	}
+	if _, err := svc.AcceptRide(ctx, &ridev1.AcceptRideRequest{Id: ride.GetId(), DriverId: "p_1"}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("own ride: expected FailedPrecondition, got %v", err)
+	}
+
+	got, err := svc.AcceptRide(ctx, &ridev1.AcceptRideRequest{Id: ride.GetId(), DriverId: "drv_1"})
+	if err != nil {
+		t.Fatalf("AcceptRide: %v", err)
+	}
+	if got.GetStatus() != ridev1.RideStatus_MATCHED || got.GetDriverId() != "drv_1" {
+		t.Errorf("expected MATCHED by drv_1, got %v by %q", got.GetStatus(), got.GetDriverId())
+	}
+
+	// Second driver loses the race.
+	if _, err := svc.AcceptRide(ctx, &ridev1.AcceptRideRequest{Id: ride.GetId(), DriverId: "drv_2"}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("double accept: expected FailedPrecondition, got %v", err)
+	}
+	// Busy driver cannot take another ride.
+	ride2, _ := svc.RequestRide(ctx, rideReq("p_2"))
+	if _, err := svc.AcceptRide(ctx, &ridev1.AcceptRideRequest{Id: ride2.GetId(), DriverId: "drv_1"}); status.Code(err) != codes.FailedPrecondition {
+		t.Fatalf("busy driver: expected FailedPrecondition, got %v", err)
+	}
+	open, _ = svc.ListOpenRides(ctx, &ridev1.ListOpenRidesRequest{})
+	if len(open.GetRides()) != 1 || open.GetRides()[0].GetId() != ride2.GetId() {
+		t.Errorf("expected only ride2 open, got %d rides", len(open.GetRides()))
 	}
 }
 
@@ -238,7 +280,7 @@ func TestRequestRide_Pool(t *testing.T) {
 	s := newSvc(t, loc, drv)
 	ctx := context.Background()
 
-	// 1st pool request: creates new pool trip and matches drv_1
+	// 1st pool request: creates new pool trip, accepted by drv_1
 	ride1, err := s.RequestRide(ctx, &ridev1.RequestRideRequest{
 		PassengerId: "p_1",
 		Pickup:      &ridev1.GeoPoint{Latitude: 40.7128, Longitude: -74.0060},
@@ -251,8 +293,8 @@ func TestRequestRide_Pool(t *testing.T) {
 	if ride1.GetType() != ridev1.RideType_POOL {
 		t.Errorf("expected RideType_POOL, got %v", ride1.GetType())
 	}
-	if ride1.GetDriverId() != "drv_1" {
-		t.Errorf("expected drv_1, got %s", ride1.GetDriverId())
+	if _, err := s.AcceptRide(ctx, &ridev1.AcceptRideRequest{Id: ride1.GetId(), DriverId: "drv_1"}); err != nil {
+		t.Fatalf("AcceptRide pool: %v", err)
 	}
 
 	// 2nd pool request nearby: joins existing pool trip
