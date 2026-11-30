@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"os"
 
 	"github.com/nats-io/nats.go"
 	"github.com/starfederation/datastar-go/datastar"
@@ -19,6 +20,7 @@ import (
 	mslog "ms/shared/log"
 	"ms/shared/resilience"
 	"ms/shared/telemetry"
+	"ms/shared/wasmengine"
 )
 
 // DefaultLat/DefaultLng is the city centre used to seed all demo maps so that
@@ -30,23 +32,26 @@ const (
 
 // PageData is passed to every page template.
 type PageData struct {
-	Title      string
-	User       *auth.User
-	UserName   string
-	RideID     string
-	DefaultLat float64
-	DefaultLng float64
-	Onboarded  bool
+	Title       string
+	User        *auth.User
+	UserName    string
+	RideID      string
+	DefaultLat  float64
+	DefaultLng  float64
+	Onboarded   bool
+	CartoAPIKey string
 }
 
 // App is the gateway application.
 type App struct {
-	cfg     config.Config
-	clients *clients.Clients
-	nc      *nats.Conn
-	log     *slog.Logger
-	pages   map[string]*template.Template
-	limiter *resilience.RateLimiter
+	cfg           config.Config
+	clients       *clients.Clients
+	nc            *nats.Conn
+	log           *slog.Logger
+	pages         map[string]*template.Template
+	limiter       *resilience.RateLimiter
+	wasm          *wasmengine.Engine
+	wasmSizeBytes int64
 }
 
 // New builds the App, parsing all templates.
@@ -57,6 +62,19 @@ func New(cfg config.Config, cl *clients.Clients, nc *nats.Conn) (*App, error) {
 		nc:      nc,
 		log:     mslog.New("api-gateway", cfg.LogLevel),
 		limiter: resilience.NewRateLimiter(60.0, 30),
+	}
+	for _, p := range []string{os.Getenv("WASM_FARE_ENGINE_PATH"), "./wasm/fare-engine/fare-engine.wasm", "/app/wasm/fare-engine.wasm"} {
+		if p == "" {
+			continue
+		}
+		if info, err := os.Stat(p); err == nil {
+			if eng, err := wasmengine.New(context.Background(), p); err == nil {
+				a.wasm = eng
+				a.wasmSizeBytes = info.Size()
+				a.log.Info("gateway wasm fare estimator loaded", "path", p, "bytes", info.Size())
+				break
+			}
+		}
 	}
 	if err := a.loadTemplates(); err != nil {
 		return nil, err
@@ -98,6 +116,9 @@ func (a *App) render(w http.ResponseWriter, page string, data PageData) {
 		data.DefaultLat = DefaultLat
 		data.DefaultLng = DefaultLng
 	}
+	if data.CartoAPIKey == "" {
+		data.CartoAPIKey = a.cfg.CartoAPIKey
+	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := tmpl.ExecuteTemplate(w, "layout", data); err != nil {
 		a.log.Error("render template", "page", page, "err", err)
@@ -110,7 +131,11 @@ func (a *App) Routes() http.Handler {
 	mux := http.NewServeMux()
 
 	staticFS, _ := fs.Sub(web.StaticFS, "static")
-	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(staticFS)))
+	staticHandler := http.StripPrefix("/static/", http.FileServerFS(staticFS))
+	mux.Handle("GET /static/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache, must-revalidate")
+		staticHandler.ServeHTTP(w, r)
+	}))
 
 	// Health check for probes and orchestrators
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
@@ -143,6 +168,8 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("POST /api/rides/{id}/pickup", a.requireAuthAPI(a.apiRidePickup))
 	mux.HandleFunc("POST /api/rides/{id}/complete", a.requireAuthAPI(a.apiRideComplete))
 	mux.HandleFunc("POST /api/rides/{id}/cancel", a.requireAuthAPI(a.apiRideCancel))
+	mux.HandleFunc("POST /api/rides/{id}/checkin", a.requireAuthAPI(a.apiRideCheckin))
+	mux.HandleFunc("POST /api/fare/estimate", a.apiEstimateFare)
 	mux.HandleFunc("GET /api/surge", a.apiGetSurge)
 
 	// Driver API
@@ -157,6 +184,7 @@ func (a *App) Routes() http.Handler {
 	// Payment API
 	mux.HandleFunc("GET /api/payments", a.requireAuthAPI(a.apiListPayments))
 	mux.HandleFunc("GET /api/payments/{rideId}", a.requireAuthAPI(a.apiGetPayment))
+	mux.HandleFunc("POST /api/payments/{rideId}/transfer", a.requireAuthAPI(a.apiDemoTransfer))
 
 	// Notification API
 	mux.HandleFunc("GET /api/notifications/stream", a.requireAuthAPI(a.apiNotificationStream))

@@ -1445,3 +1445,427 @@ p.sub { color: var(--muted); font-size: 14px; margin-bottom: 20px; }
   color: var(--muted);
   text-transform: uppercase;
 }
+
+/* ─── Uber/Ola High-Performance Map Styling ──────────────── */
+
+/* 3D Isometric Tilt Perspective View */
+.map-wrap {
+  perspective: 1200px;
+  transition: all .5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.map-wrap.map-perspective-3d .map {
+  transform: rotateX(24deg) scale(1.05);
+  transform-origin: 50% 80%;
+  box-shadow: 0 30px 60px rgba(0,0,0,.85), 0 0 30px rgba(139,92,246,.25);
+  border-radius: var(--radius);
+}
+.map-wrap.map-perspective-3d {
+  padding-bottom: 20px;
+}
+.map {
+  transition: transform .5s cubic-bezier(0.16, 1, 0.3, 1), box-shadow .5s ease;
+}
+
+/* 3D Tilt View Toggle Button Control */
+.uber-3d-toggle-bar {
+  border: none !important;
+  box-shadow: 0 4px 16px rgba(0,0,0,.5) !important;
+  border-radius: var(--radius-sm) !important;
+  overflow: hidden;
+}
+.uber-3d-btn {
+  background: rgba(18, 15, 32, 0.92) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border2) !important;
+  color: var(--text) !important;
+  padding: 6px 12px !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+  transition: all .2s ease !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  width: auto !important;
+  height: auto !important;
+  line-height: normal !important;
+}
+.uber-3d-btn:hover, .uber-3d-btn.active {
+  background: var(--purple-d) !important;
+  color: #fff !important;
+  border-color: var(--purple-l) !important;
+  box-shadow: var(--glow-p) !important;
+}
+
+/* Vehicle Marker & Projector Headlights */
+.uber-vehicle-icon-wrap {
+  background: transparent !important;
+  border: none !important;
+}
+.uber-vehicle-anchor {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.uber-vehicle-rotator {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.uber-headlight-beam {
+  position: absolute;
+  top: -52px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 64px;
+  height: 56px;
+  background: radial-gradient(ellipse at bottom, rgba(254, 240, 138, 0.55) 0%, rgba(254, 240, 138, 0.18) 55%, transparent 80%);
+  clip-path: polygon(28% 100%, 72% 100%, 100% 0%, 0% 0%);
+  pointer-events: none;
+  filter: blur(1.5px);
+  z-index: 1;
+}
+.uber-car-svg {
+  position: relative;
+  z-index: 2;
+  filter: drop-shadow(0 4px 10px rgba(0,0,0,0.7));
+}
+
+/* Uber-Style Speech Bubble Floating Tags */
+.uber-custom-pin-wrap {
+  background: transparent !important;
+  border: none !important;
+}
+.uber-marker-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  width: 160px;
+  height: 64px;
+}
+.uber-speech-bubble {
+  background: rgba(13, 10, 26, 0.95);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border2);
+  border-radius: 100px;
+  padding: 4px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  color: var(--text);
+  box-shadow: 0 4px 16px rgba(0,0,0,.6), var(--glow-p);
+  position: relative;
+  margin-bottom: 6px;
+  white-space: nowrap;
+  animation: float-bubble 2.5s ease-in-out infinite alternate;
+}
+.uber-speech-bubble::after {
+  content: '';
+  position: absolute;
+  bottom: -5px;
+  left: 50%;
+  transform: translateX(-50%);
+  border-left: 5px solid transparent;
+  border-right: 5px solid transparent;
+  border-top: 5px solid rgba(13, 10, 26, 0.95);
+}
+.pickup-bubble {
+  border-color: rgba(16, 185, 129, 0.4);
+}
+.dropoff-bubble {
+  border-color: rgba(168, 85, 247, 0.4);
+}
+.bubble-pulse-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 8px var(--green);
+  animation: pulse-ring 1.5s infinite;
+}
+.bubble-icon {
+  font-size: 12px;
+}
+@keyframes float-bubble {
+  from { transform: translateY(0); }
+  to   { transform: translateY(-4px); }
+}
+
+/* Concentric Radar Beacon Pin for Pickup */
+.uber-pickup-beacon {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.beacon-core {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--green);
+  border: 2.5px solid #fff;
+  box-shadow: 0 0 12px rgba(16,185,129,.9);
+  position: relative;
+  z-index: 2;
+}
+.beacon-ring {
+  position: absolute;
+  inset: -6px;
+  border: 2px solid rgba(16, 185, 129, 0.6);
+  border-radius: 50%;
+  animation: radar-beacon 2s ease-out infinite;
+  z-index: 1;
+}
+.beacon-ring.delay {
+  animation-delay: 0.8s;
+}
+@keyframes radar-beacon {
+  0%   { transform: scale(0.6); opacity: 1; }
+  100% { transform: scale(2.4); opacity: 0; }
+}
+
+/* Diamond Pin for Dropoff */
+.uber-dropoff-pin {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.dropoff-diamond {
+  width: 14px;
+  height: 14px;
+  background: linear-gradient(135deg, var(--purple-l), var(--pink));
+  transform: rotate(45deg);
+  border: 2px solid #fff;
+  border-radius: 3px;
+  box-shadow: 0 0 14px rgba(168, 85, 247, 0.8);
+  position: relative;
+  z-index: 2;
+}
+.dropoff-shadow {
+  position: absolute;
+  bottom: -4px;
+  width: 14px;
+  height: 4px;
+  border-radius: 50%;
+  background: rgba(0,0,0,0.6);
+  filter: blur(1.5px);
+  z-index: 1;
+}
+
+/* Glowing Flowing Route Polylines */
+.uber-route-glow {
+  filter: blur(3.5px);
+}
+.uber-route-core {
+  filter: drop-shadow(0 0 8px rgba(192, 132, 252, 0.5));
+}
+.uber-route-flow {
+  animation: flow-route 1.4s linear infinite;
+  filter: drop-shadow(0 0 6px #38bdf8);
+}
+@keyframes flow-route {
+  from { stroke-dashoffset: 56; }
+  to   { stroke-dashoffset: 0; }
+}
+
+/* ─── Wilderfound-Inspired Safety Check-In, Grace Period & How-It-Works ─── */
+.how-it-works-section {
+  max-width: 960px;
+  margin: 0 auto 52px;
+  text-align: left;
+}
+.how-it-works-header {
+  text-align: center;
+  margin-bottom: 24px;
+}
+.how-it-works-header h2 {
+  font-size: 1.5rem;
+  letter-spacing: -.02em;
+  margin-bottom: 6px;
+}
+.how-it-works-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 16px;
+}
+.hiw-step {
+  background: rgba(18, 15, 32, 0.78);
+  border: 1px solid var(--border2);
+  border-radius: var(--radius);
+  padding: 20px;
+  position: relative;
+  transition: transform .2s ease, border-color .2s ease;
+}
+.hiw-step:hover {
+  transform: translateY(-2px);
+  border-color: var(--purple);
+}
+.hiw-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(139, 92, 246, .18);
+  border: 1px solid var(--purple);
+  color: var(--purple-xl);
+  font-weight: 800;
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+.hiw-step h3 {
+  font-size: 15px;
+  margin-bottom: 6px;
+  color: var(--text);
+}
+.hiw-step p {
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+/* Active Ride Safety Check-In & Grace Period Card */
+.safety-checkin-card {
+  background: var(--panel);
+  border: 1px solid var(--border2);
+  border-radius: var(--radius);
+  padding: 18px 20px;
+  margin-top: 16px;
+  margin-bottom: 18px;
+  transition: border-color .3s ease, box-shadow .3s ease, background .3s ease;
+}
+.safety-checkin-card.state-grace {
+  border-color: rgba(245, 158, 11, 0.75);
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.08), var(--panel));
+  box-shadow: 0 0 24px rgba(245, 158, 11, 0.18);
+}
+.safety-checkin-card.state-sos {
+  border-color: rgba(239, 68, 68, 0.85);
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.12), var(--panel));
+  box-shadow: 0 0 28px rgba(239, 68, 68, 0.28);
+}
+.safety-checkin-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.safety-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 100px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .02em;
+}
+.safety-status-pill.safe {
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+.safety-status-pill.grace {
+  background: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+  border: 1px solid rgba(245, 158, 11, 0.5);
+  animation: pulse-ring 1.5s infinite;
+}
+.safety-status-pill.sos {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+  border: 1px solid rgba(239, 68, 68, 0.6);
+}
+.safety-timer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  background: var(--panel2);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+}
+.safety-countdown-val {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--text);
+}
+.safety-progress-track {
+  height: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 100px;
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+.safety-progress-fill {
+  height: 100%;
+  width: 100%;
+  background: linear-gradient(90deg, var(--green), var(--cyan));
+  transition: width 1s linear, background .3s ease;
+}
+.safety-checkin-card.state-grace .safety-progress-fill {
+  background: linear-gradient(90deg, var(--amber), var(--red));
+}
+.safety-checkin-card.state-sos .safety-progress-fill {
+  background: var(--red);
+}
+.safety-log-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 130px;
+  overflow-y: auto;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+}
+.safety-log-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text2);
+}
+.safety-log-time {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: var(--muted);
+  font-size: 11px;
+}
+.safety-setup-grid {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  align-items: center;
+  margin-top: 8px;
+}
+@media (max-width: 600px) {
+  .safety-setup-grid {
+    grid-template-columns: 1fr;
+  }
+}

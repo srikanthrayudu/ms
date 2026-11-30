@@ -76,21 +76,9 @@
 <script>
 (function() {
   var DEF = [{{.DefaultLat}}, {{.DefaultLng}}];
-  var map = L.map('ops-map').setView(DEF, 13);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    maxZoom: 19,
-    subdomains: 'abcd',
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-  }).addTo(map);
-
-  var carIconAvail = L.divIcon({
-    html: '<div style="font-size:22px;line-height:1;filter:drop-shadow(0 2px 6px rgba(16,185,129,0.8))">🚗</div>',
-    className: '', iconSize: [26, 26], iconAnchor: [13, 13]
-  });
-  var carIconBusy = L.divIcon({
-    html: '<div style="font-size:22px;line-height:1;filter:drop-shadow(0 2px 6px rgba(139,92,246,0.9))">🚙</div>',
-    className: '', iconSize: [26, 26], iconAnchor: [13, 13]
-  });
+  var mapWrap = document.getElementById('ops-map').parentElement;
+  var map = UberMap.init('ops-map', DEF, 13);
+  UberMap.add3DControl(map, mapWrap);
 
   var fleet = {};
   var activeTrips = new Set();
@@ -98,12 +86,18 @@
   var surgeVisible = true;
 
   window.updateFleetMarker = function(id, lat, lng, avail) {
-    var icon = avail ? carIconAvail : carIconBusy;
     if (fleet[id]) {
-      fleet[id].setLatLng([lat, lng]);
-      fleet[id].setIcon(icon);
+      fleet[id].moveTo([lat, lng], 1400);
     } else {
-      fleet[id] = L.marker([lat, lng], { icon: icon }).addTo(map).bindTooltip('Driver: ' + id);
+      var color = avail ? '#10b981' : '#8b5cf6';
+      var sec = avail ? '#064e3b' : '#4c1d95';
+      fleet[id] = UberMap.createVehicleMarker([lat, lng], {
+        color: color,
+        secondary: sec,
+        bearing: Math.floor(Math.random() * 360),
+        headlights: true,
+        size: 34
+      }).addTo(map).bindTooltip('Fleet Driver: ' + id);
     }
     var count = Object.keys(fleet).length;
     var el = document.getElementById('kpi-fleet');
@@ -162,14 +156,27 @@
         if (data.zones) {
           data.zones.forEach(function(z) {
             if (z.multiplier > maxM) maxM = z.multiplier;
-            if (z.polygon && surgeVisible) {
-              var poly = L.polygon(z.polygon, {
-                color: '#f59e0b',
-                fillColor: '#ef4444',
-                fillOpacity: Math.min(0.4, (z.multiplier - 1.0) * 0.4),
-                weight: 1.5
-              }).addTo(map).bindTooltip('Surge Zone: ' + z.multiplier + '× multiplier');
-              surgeLayers.push(poly);
+            if (surgeVisible) {
+              var lat = z.center_lat || z.CenterLat;
+              var lng = z.center_lng || z.CenterLng;
+              if (z.polygon) {
+                var poly = L.polygon(z.polygon, {
+                  color: '#f59e0b',
+                  fillColor: '#ef4444',
+                  fillOpacity: Math.min(0.42, (z.multiplier - 1.0) * 0.45),
+                  weight: 1.5
+                }).addTo(map).bindTooltip('Surge Zone: ' + z.multiplier.toFixed(1) + '× multiplier');
+                surgeLayers.push(poly);
+              } else if (lat && lng) {
+                var circle = L.circle([lat, lng], {
+                  radius: 850,
+                  color: '#f59e0b',
+                  fillColor: '#ef4444',
+                  fillOpacity: Math.min(0.40, Math.max(0.15, (z.multiplier - 1.0) * 0.45)),
+                  weight: 1.5
+                }).addTo(map).bindTooltip('Surge Zone (' + (z.cell_id || 'zone') + '): ' + z.multiplier.toFixed(1) + '×');
+                surgeLayers.push(circle);
+              }
             }
           });
         }

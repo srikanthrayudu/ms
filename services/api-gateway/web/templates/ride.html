@@ -96,10 +96,58 @@
     <sw-fare-meter id="fare-meter-comp" amount="0" label="Current trip fare"></sw-fare-meter>
   </div>
 
+  <!-- Wilderfound-Inspired Live Safety Check-In & Grace Period Card -->
+  <div class="safety-checkin-card" id="safety-checkin-card" data-signals="{safetyAction:'safe',trustedContact:''}">
+    <input type="hidden" id="sig-safety-action" data-bind="safetyAction">
+    <input type="hidden" id="sig-trusted-contact" data-bind="trustedContact">
+    <div class="safety-checkin-header">
+      <div id="safety-checkin-status" class="safety-status-pill safe">
+        🛡️ Safe &amp; Active · Monitoring
+      </div>
+      <div style="font-size:12px;color:var(--muted);">
+        Contact: <strong id="safety-contact-label" style="color:var(--text2);">Safety Operations</strong>
+      </div>
+    </div>
+
+    <div class="safety-timer-row">
+      <div>
+        <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;" id="safety-timer-label">
+          Next Check-In Window
+        </div>
+        <div class="safety-countdown-val" id="safety-countdown-val">03:00</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn primary sm" id="btn-safety-checkin"
+          onclick="prepareSafetyPost('safe')"
+          data-on:click="@post('/api/rides/{{.RideID}}/checkin')">
+          ✓ I'm Safe · Check In
+        </button>
+        <button type="button" class="btn danger sm" id="btn-safety-sos"
+          onclick="triggerSosCheckin()">
+          🚨 Safety SOS
+        </button>
+      </div>
+    </div>
+
+    <div class="safety-progress-track">
+      <div class="safety-progress-fill" id="safety-progress-fill"></div>
+    </div>
+
+    <div style="display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--muted);">
+      <span>Server-Synced Checkpoint Log</span>
+      <a href="javascript:void(0)" onclick="editTrustedContact()" style="color:var(--purple-l);text-decoration:none;font-weight:600;">Edit Contact</a>
+    </div>
+    <div class="safety-log-list" id="safety-checkpoint-log">
+      <div class="safety-log-item">
+        <span>🟢 Trip safety monitoring initialized</span>
+        <span class="safety-log-time" id="safety-init-time">--:--:--</span>
+      </div>
+    </div>
+  </div>
+
   <!-- Safety row -->
-  <div class="safety-row" style="margin-top:16px;margin-bottom:20px;">
+  <div class="safety-row" style="margin-top:8px;margin-bottom:20px;">
     <sw-safety-bar></sw-safety-bar>
-    <button class="btn danger sm" onclick="emergencyAlert()" style="margin-left:auto;">🚨 Safety SOS</button>
   </div>
 
   <!-- Rating widget (appears on completion) -->
@@ -154,23 +202,13 @@
 <script>
 (function () {
   var DEF = [{{.DefaultLat}}, {{.DefaultLng}}];
-  var map = L.map('map').setView(DEF, 14);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    maxZoom: 19,
-    subdomains: 'abcd',
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-  }).addTo(map);
+  var mapWrap = document.querySelector('.map-wrap');
+  var map = UberMap.init('map', DEF, 14);
+  UberMap.add3DControl(map, mapWrap);
 
   var mPick = null, mDrop = null, mDriver = null, routeLine = null;
   var etaTimer = null, etaMins = 4;
   var currentStatus = '';
-
-  var pickupIcon = L.divIcon({ html: '<div style="width:14px;height:14px;border-radius:50%;background:#10b981;border:2px solid #fff;box-shadow:0 0 12px rgba(16,185,129,.9)"></div>', className:'', iconSize:[14,14], iconAnchor:[7,7] });
-  var dropIcon   = L.divIcon({ html: '<div style="width:14px;height:14px;border-radius:50%;background:#a78bfa;border:2px solid #fff;box-shadow:0 0 12px rgba(167,139,250,.9)"></div>', className:'', iconSize:[14,14], iconAnchor:[7,7] });
-  var carIcon    = L.divIcon({
-    html: '<div class="vehicle-marker-glow"><div class="radar-ring"></div><svg width="24" height="24" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#120f20" stroke="#8b5cf6" stroke-width="2"/><path d="M12 6L16 16L12 14L8 16L12 6Z" fill="#c4b5fd"/></svg></div>',
-    className: 'smooth-marker', iconSize: [32,32], iconAnchor: [16,16]
-  });
 
   function refreshRoute() {
     var pts = [];
@@ -181,12 +219,7 @@
       if (routeLine) {
         routeLine.setLatLngs(pts);
       } else {
-        routeLine = L.polyline(pts, {
-          color: '#8b5cf6',
-          weight: 4,
-          dashArray: '6, 8',
-          opacity: 0.9
-        }).addTo(map);
+        routeLine = UberMap.createRoute(map, pts);
       }
     }
   }
@@ -277,18 +310,36 @@
 
   window.placePickup = function (lat, lng) {
     var ll = [lat, lng];
-    if (mPick) mPick.setLatLng(ll); else mPick = L.marker(ll, { icon: pickupIcon }).addTo(map).bindTooltip('Pickup');
+    if (mPick) {
+      mPick.setLatLng(ll);
+    } else {
+      mPick = UberMap.createPickupMarker(ll, 'PICKUP POINT').addTo(map);
+    }
     refreshRoute();
-    if (mDrop) map.fitBounds([ll, mDrop.getLatLng()], { padding: [56, 56] });
+    if (mDrop) map.fitBounds([ll, mDrop.getLatLng()], { padding: [64, 64] });
   };
   window.placeDropoff = function (lat, lng) {
     var ll = [lat, lng];
-    if (mDrop) mDrop.setLatLng(ll); else mDrop = L.marker(ll, { icon: dropIcon }).addTo(map).bindTooltip('Destination');
+    if (mDrop) {
+      mDrop.setLatLng(ll);
+    } else {
+      mDrop = UberMap.createDropoffMarker(ll, 'DESTINATION').addTo(map);
+    }
     refreshRoute();
   };
   window.moveDriverMarker = function (lat, lng) {
     var ll = [lat, lng];
-    if (mDriver) mDriver.setLatLng(ll); else mDriver = L.marker(ll, { icon: carIcon }).addTo(map).bindTooltip('Your driver');
+    if (mDriver) {
+      mDriver.moveTo(ll, 1600);
+    } else {
+      mDriver = UberMap.createVehicleMarker(ll, {
+        color: '#8b5cf6',
+        secondary: '#4c1d95',
+        bearing: 0,
+        headlights: true,
+        size: 46
+      }).addTo(map).bindTooltip('Your driver');
+    }
     refreshRoute();
   };
 
@@ -341,10 +392,172 @@
   };
 
   window.emergencyAlert = function() {
-    if (confirm('🚨 EMERGENCY SOS: Alert Swiftride safety operations and local emergency services with your live GPS location?')) {
-      alert('Emergency protocol initiated. Safety operations and emergency contacts alerted.');
+    window.triggerSosCheckin();
+  };
+
+  // ─── Wilderfound-Inspired Safety Check-In & Grace Period Engine ───
+  var SAFETY_GRACE_SECS = 30;
+  var safetyIntervalSecs = 180;
+  try {
+    var savedInt = parseInt(localStorage.getItem('sw_checkin_interval') || '180', 10);
+    if (!isNaN(savedInt)) safetyIntervalSecs = savedInt;
+  } catch (e) {}
+
+  var safetyRemaining = safetyIntervalSecs;
+  var safetyGraceRemaining = SAFETY_GRACE_SECS;
+  var safetyMode = safetyIntervalSecs > 0 ? 'safe' : 'manual'; // 'safe' | 'grace' | 'sos' | 'manual' | 'done'
+  var safetyTicker = null;
+
+  function formatMMSS(sec) {
+    sec = Math.max(0, sec);
+    var m = Math.floor(sec / 60);
+    var s = sec % 60;
+    return (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+  }
+
+  function getTrustedContact() {
+    try {
+      return localStorage.getItem('sw_trusted_contact') || 'Safety Operations';
+    } catch (e) {
+      return 'Safety Operations';
+    }
+  }
+
+  function setSafetySignal(id, val) {
+    var el = document.getElementById(id);
+    if (!el) return;
+    el.value = val;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  function appendSafetyLog(text, timeStr) {
+    var log = document.getElementById('safety-checkpoint-log');
+    if (!log) return;
+    var row = document.createElement('div');
+    row.className = 'safety-log-item';
+    var msgSpan = document.createElement('span');
+    msgSpan.textContent = text;
+    var timeSpan = document.createElement('span');
+    timeSpan.className = 'safety-log-time';
+    timeSpan.textContent = timeStr || new Date().toTimeString().split(' ')[0];
+    row.appendChild(msgSpan);
+    row.appendChild(timeSpan);
+    log.insertBefore(row, log.firstChild);
+    while (log.children.length > 8) {
+      log.removeChild(log.lastChild);
+    }
+  }
+
+  function renderSafetyTimerUI() {
+    var card = document.getElementById('safety-checkin-card');
+    var labelEl = document.getElementById('safety-timer-label');
+    var valEl = document.getElementById('safety-countdown-val');
+    var fillEl = document.getElementById('safety-progress-fill');
+    var statusEl = document.getElementById('safety-checkin-status');
+    var contactEl = document.getElementById('safety-contact-label');
+    if (contactEl) contactEl.textContent = getTrustedContact();
+    if (!card || !valEl || !fillEl) return;
+
+    card.classList.remove('state-grace', 'state-sos');
+    if (safetyMode === 'manual') {
+      if (labelEl) labelEl.textContent = 'Manual Check-In Mode';
+      valEl.textContent = 'ON DEMAND';
+      fillEl.style.width = '100%';
+    } else if (safetyMode === 'safe') {
+      if (labelEl) labelEl.textContent = 'Next Check-In Window';
+      valEl.textContent = formatMMSS(safetyRemaining);
+      var pct = safetyIntervalSecs > 0 ? Math.max(0, (safetyRemaining / safetyIntervalSecs) * 100) : 100;
+      fillEl.style.width = pct + '%';
+    } else if (safetyMode === 'grace') {
+      card.classList.add('state-grace');
+      if (labelEl) labelEl.textContent = '⚠️ Grace Period — Confirm Safety Now!';
+      valEl.textContent = '00:' + (safetyGraceRemaining < 10 ? '0' : '') + safetyGraceRemaining;
+      fillEl.style.width = Math.max(0, (safetyGraceRemaining / SAFETY_GRACE_SECS) * 100) + '%';
+      if (statusEl) {
+        statusEl.className = 'safety-status-pill grace';
+        statusEl.textContent = '⚠️ Check-In Overdue · Grace Period';
+      }
+    } else if (safetyMode === 'sos') {
+      card.classList.add('state-sos');
+      if (labelEl) labelEl.textContent = '🚨 Emergency Alert Active';
+      valEl.textContent = 'ALERT SENT';
+      fillEl.style.width = '100%';
+    }
+  }
+
+  window.prepareSafetyPost = function(action) {
+    setSafetySignal('sig-safety-action', action || 'safe');
+    setSafetySignal('sig-trusted-contact', getTrustedContact());
+  };
+
+  window.triggerSosCheckin = function() {
+    if (!confirm('🚨 EMERGENCY SOS: Alert Swiftride safety operations and ' + getTrustedContact() + ' with your live GPS location?')) {
+      return;
+    }
+    safetyMode = 'sos';
+    renderSafetyTimerUI();
+    window.prepareSafetyPost('sos');
+    var btn = document.getElementById('btn-safety-checkin');
+    if (btn) btn.click();
+  };
+
+  window.editTrustedContact = function() {
+    var cur = getTrustedContact();
+    var next = prompt('Enter trusted contact name / phone or email:', cur === 'Safety Operations' ? '' : cur);
+    if (next !== null) {
+      var trimmed = next.trim();
+      try { localStorage.setItem('sw_trusted_contact', trimmed); } catch (e) {}
+      renderSafetyTimerUI();
+      if (window.showToast) window.showToast('Trusted contact updated', 'info');
     }
   };
+
+  window.onSafetyCheckinSynced = function(action, timeStr, contact) {
+    if (action === 'sos' || action === 'overdue') {
+      safetyMode = 'sos';
+      appendSafetyLog('🚨 ' + (action === 'overdue' ? 'Overdue auto-alert sent to ' : 'SOS dispatched to ') + contact, timeStr);
+      if (window.showToast) window.showToast('Emergency alert synced with server!', 'error');
+    } else {
+      safetyMode = safetyIntervalSecs > 0 ? 'safe' : 'manual';
+      safetyRemaining = safetyIntervalSecs;
+      safetyGraceRemaining = SAFETY_GRACE_SECS;
+      appendSafetyLog('✅ Safety check-in synced (' + contact + ')', timeStr);
+      if (window.playChime) window.playChime('matched');
+      if (window.showToast) window.showToast('Safety check-in recorded at ' + timeStr, 'success');
+    }
+    renderSafetyTimerUI();
+  };
+
+  (function initSafetyMonitor() {
+    var initTimeEl = document.getElementById('safety-init-time');
+    if (initTimeEl) initTimeEl.textContent = new Date().toTimeString().split(' ')[0];
+    renderSafetyTimerUI();
+    safetyTicker = setInterval(function() {
+      if (currentStatus === 'COMPLETED' || currentStatus === 'CANCELLED') {
+        clearInterval(safetyTicker);
+        return;
+      }
+      if (safetyMode === 'safe' && safetyIntervalSecs > 0) {
+        safetyRemaining--;
+        if (safetyRemaining <= 0) {
+          safetyMode = 'grace';
+          safetyGraceRemaining = SAFETY_GRACE_SECS;
+          appendSafetyLog('⚠️ Check-in window elapsed — 30s grace period started');
+          if (window.showToast) window.showToast('Safety check-in due! Confirm within 30s.', 'warning');
+        }
+        renderSafetyTimerUI();
+      } else if (safetyMode === 'grace') {
+        safetyGraceRemaining--;
+        renderSafetyTimerUI();
+        if (safetyGraceRemaining <= 0) {
+          safetyMode = 'sos';
+          window.prepareSafetyPost('overdue');
+          var btn = document.getElementById('btn-safety-checkin');
+          if (btn) btn.click();
+        }
+      }
+    }, 1000);
+  })();
 })();
 </script>
 {{end}}

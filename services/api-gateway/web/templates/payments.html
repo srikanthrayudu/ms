@@ -66,7 +66,11 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
-  setTimeout(enrichPayments, 1000);
+  var list = document.getElementById('payment-list');
+  if (list) {
+    new MutationObserver(enrichPayments).observe(list, { childList: true, subtree: true });
+  }
+  setTimeout(enrichPayments, 400);
 });
 
 function enrichPayments() {

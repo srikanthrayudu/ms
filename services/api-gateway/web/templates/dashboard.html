@@ -209,8 +209,8 @@
           <span>🔒</span> Verified WASM Execution Sandbox
         </div>
         <div>Engine: <code>wazero v1.8.2 (Pure Go runtime, zero CGO)</code></div>
-        <div>Binary: <code>fare-engine.wasm (4.3MB WebAssembly binary)</code></div>
-        <div>Execution Latency: <code>~0.32 ms in-process isolation</code></div>
+        <div>Binary: <code id="wasm-binary-meta">fare-engine.wasm (WebAssembly WASI)</code></div>
+        <div>Execution Latency: <code id="wasm-exec-ms">~0.3 ms in-process isolation</code></div>
         <div>Routing Privacy: <code>Hopr Mixnet anonymous cryptographic headers</code></div>
         <div>Estimated Carbon Offset: <code>~0.14 kg CO₂ neutralized</code></div>
       </div>
@@ -235,6 +235,28 @@
     </div>
   </div>
 
+  <!-- Safety Check-In & Trusted Contact (Wilderfound-inspired) -->
+  <div class="promo-section" style="margin-bottom:14px;">
+    <div class="promo-toggle" onclick="toggleSafetySetup()" id="safety-setup-toggle">
+      <span>🛡️</span> <span id="safety-setup-summary">Trip Safety Check-In &amp; Trusted Contact</span>
+      <span id="safety-setup-chevron" style="margin-left:auto;font-size:11px;">▼</span>
+    </div>
+    <div class="promo-body" id="safety-setup-body">
+      <div class="safety-setup-grid">
+        <input id="trusted-contact-input" placeholder="Trusted contact (e.g. Alex · +1 555-0192)" oninput="saveSafetyPrefs()">
+        <select id="checkin-interval-select" onchange="saveSafetyPrefs()" style="background:var(--panel2);color:var(--text);border:1px solid var(--border2);border-radius:var(--radius-sm);padding:10px 12px;font-size:13px;">
+          <option value="180">Check-in: Every 3 min</option>
+          <option value="300">Check-in: Every 5 min</option>
+          <option value="600">Check-in: Every 10 min</option>
+          <option value="0">Check-in: Manual only</option>
+        </select>
+      </div>
+      <div class="muted" style="font-size:11px;margin-top:8px;">
+        If you miss a scheduled check-in, a 30s grace period starts before alerting your trusted contact.
+      </div>
+    </div>
+  </div>
+
   <!-- Safety row -->
   <div class="safety-row" style="margin-bottom:20px;">
     <span class="safety-badge">✅ Verified Background Checks</span>
@@ -252,20 +274,15 @@
 <script>
 (function () {
   var DEF = [{{.DefaultLat}}, {{.DefaultLng}}];
-  var map = L.map('map').setView(DEF, 14);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    maxZoom: 19,
-    subdomains: 'abcd',
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-  }).addTo(map);
+  var mapWrap = document.querySelector('.map-wrap');
+  var map = UberMap.init('map', DEF, 14);
+  UberMap.add3DControl(map, mapWrap);
+  var ambientFleet = UberMap.createAmbientFleet(map, DEF, 4);
 
   var place = 'pickup';
   var mPick = null, mDrop = null, routeLine = null;
   var distKm = 0, surgeMultiplier = 1.0;
   var promoDiscount = 1.0;
-
-  var pickupIcon = L.divIcon({ html: '<div style="width:14px;height:14px;border-radius:50%;background:#10b981;border:2px solid #fff;box-shadow:0 0 12px rgba(16,185,129,.9)"></div>', className:'', iconSize:[14,14], iconAnchor:[7,7] });
-  var dropIcon   = L.divIcon({ html: '<div style="width:14px;height:14px;border-radius:50%;background:#a78bfa;border:2px solid #fff;box-shadow:0 0 12px rgba(167,139,250,.9)"></div>', className:'', iconSize:[14,14], iconAnchor:[7,7] });
 
   window.setPlace = function (p) {
     place = p;
@@ -339,6 +356,27 @@
     if (mp) mp.textContent = promoDiscount < 1 ? '-20% (SWIFT20)' : 'None';
     var mt = document.getElementById('modal-total-fare');
     if (mt) mt.textContent = '$' + fare.toFixed(2);
+
+    fetch('/api/fare/estimate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        distance_meters: Math.round(distKm * 1000),
+        riders: type === 'POOL' ? 2 : 1,
+        surge: surgeMultiplier,
+        ride_type: type === 'POOL' ? 'POOL' : 'SOLO'
+      })
+    }).then(function(r) { return r.ok ? r.json() : null; }).then(function(d) {
+      if (!d) return;
+      var binEl = document.getElementById('wasm-binary-meta');
+      if (binEl && d.wasm_size_bytes) {
+        binEl.textContent = 'fare-engine.wasm (' + (d.wasm_size_bytes / (1024 * 1024)).toFixed(2) + ' MB · ' + d.engine + ')';
+      }
+      var msEl = document.getElementById('wasm-exec-ms');
+      if (msEl && typeof d.exec_ms === 'number') {
+        msEl.textContent = d.exec_ms.toFixed(2) + ' ms live wazero execution';
+      }
+    }).catch(function(){});
   }
 
   window.openFareModal = function() {
@@ -367,30 +405,29 @@
     if (routeLine) {
       routeLine.setLatLngs(pts);
     } else {
-      routeLine = L.polyline(pts, {
-        color: '#8b5cf6',
-        weight: 4,
-        dashArray: '8, 10',
-        opacity: 0.9
-      }).addTo(map);
+      routeLine = UberMap.createRoute(map, pts);
     }
     distKm = haversineKm(mPick.getLatLng().lat, mPick.getLatLng().lng, mDrop.getLatLng().lat, mDrop.getLatLng().lng);
     updateFare();
-    map.fitBounds(pts, { padding: [56, 56] });
+    map.fitBounds(pts, { padding: [64, 64] });
   }
 
   window.applyPreset = function (name, lat, lng) {
     if (!mPick) {
       // Default pickup to city center if not set
       var defLl = [DEF[0], DEF[1]];
-      mPick = L.marker(defLl, { icon: pickupIcon }).addTo(map).bindTooltip('Pickup');
+      mPick = UberMap.createPickupMarker(defLl, 'CITY CENTER').addTo(map);
       setSig('pickupLat', DEF[0].toFixed(6));
       setSig('pickupLng', DEF[1].toFixed(6));
       document.getElementById('addr-pickup').value = 'City Center (Demo Pickup)';
     }
     var dropLl = [lat, lng];
-    if (mDrop) mDrop.setLatLng(dropLl);
-    else mDrop = L.marker(dropLl, { icon: dropIcon }).addTo(map).bindTooltip('Destination');
+    if (mDrop) {
+      mDrop.setLatLng(dropLl);
+      if (mDrop.setLabel) mDrop.setLabel(name);
+    } else {
+      mDrop = UberMap.createDropoffMarker(dropLl, name).addTo(map);
+    }
 
     setSig('dropoffLat', lat.toFixed(6));
     setSig('dropoffLng', lng.toFixed(6));
@@ -403,7 +440,12 @@
 
   window.useCurrentLocation = function() {
     var ll = [DEF[0], DEF[1]];
-    if (mPick) mPick.setLatLng(ll); else mPick = L.marker(ll, { icon: pickupIcon }).addTo(map);
+    if (mPick) {
+      mPick.setLatLng(ll);
+      if (mPick.setLabel) mPick.setLabel('CURRENT LOCATION');
+    } else {
+      mPick = UberMap.createPickupMarker(ll, 'CURRENT LOCATION').addTo(map);
+    }
     setSig('pickupLat', DEF[0].toFixed(6));
     setSig('pickupLng', DEF[1].toFixed(6));
     document.getElementById('addr-pickup').value = 'Current Location (NYC)';
@@ -424,6 +466,8 @@
       var dLl = mDrop.getLatLng();
       mPick.setLatLng(dLl);
       mDrop.setLatLng(pLl);
+      if (mPick.setLabel) mPick.setLabel(pInput.value || 'PICKUP POINT');
+      if (mDrop.setLabel) mDrop.setLabel(dInput.value || 'DESTINATION');
       setSig('pickupLat', dLl.lat.toFixed(6));
       setSig('pickupLng', dLl.lng.toFixed(6));
       setSig('dropoffLat', pLl.lat.toFixed(6));
@@ -437,7 +481,13 @@
   map.on('click', function (e) {
     var lat = e.latlng.lat, lng = e.latlng.lng;
     if (place === 'pickup') {
-      if (mPick) mPick.setLatLng(e.latlng); else mPick = L.marker(e.latlng, { icon: pickupIcon }).addTo(map);
+      var pLabel = 'PICKUP (' + lat.toFixed(3) + ', ' + lng.toFixed(3) + ')';
+      if (mPick) {
+        mPick.setLatLng(e.latlng);
+        if (mPick.setLabel) mPick.setLabel(pLabel);
+      } else {
+        mPick = UberMap.createPickupMarker(e.latlng, pLabel).addTo(map);
+      }
       setSig('pickupLat', lat.toFixed(6));
       setSig('pickupLng', lng.toFixed(6));
       document.getElementById('addr-pickup').value = 'Pickup (' + lat.toFixed(4) + ', ' + lng.toFixed(4) + ')';
@@ -450,7 +500,13 @@
         }
       }).catch(function(){});
     } else {
-      if (mDrop) mDrop.setLatLng(e.latlng); else mDrop = L.marker(e.latlng, { icon: dropIcon }).addTo(map);
+      var dLabel = 'DESTINATION (' + lat.toFixed(3) + ', ' + lng.toFixed(3) + ')';
+      if (mDrop) {
+        mDrop.setLatLng(e.latlng);
+        if (mDrop.setLabel) mDrop.setLabel(dLabel);
+      } else {
+        mDrop = UberMap.createDropoffMarker(e.latlng, dLabel).addTo(map);
+      }
       setSig('dropoffLat', lat.toFixed(6));
       setSig('dropoffLng', lng.toFixed(6));
       document.getElementById('addr-dropoff').value = 'Destination (' + lat.toFixed(4) + ', ' + lng.toFixed(4) + ')';
@@ -476,6 +532,44 @@
     if (window.playChime) window.playChime('matched');
     updateFare();
   };
+
+  window.toggleSafetySetup = function() {
+    var body = document.getElementById('safety-setup-body');
+    var chev = document.getElementById('safety-setup-chevron');
+    if (!body || !chev) return;
+    var open = body.classList.toggle('open');
+    chev.textContent = open ? '▲' : '▼';
+  };
+
+  window.saveSafetyPrefs = function() {
+    var contactInput = document.getElementById('trusted-contact-input');
+    var intervalSelect = document.getElementById('checkin-interval-select');
+    var summary = document.getElementById('safety-setup-summary');
+    var contact = contactInput ? contactInput.value.trim() : '';
+    var interval = intervalSelect ? intervalSelect.value : '180';
+    try {
+      localStorage.setItem('sw_trusted_contact', contact);
+      localStorage.setItem('sw_checkin_interval', interval);
+    } catch (e) {}
+    if (summary) {
+      var intLabel = interval === '0' ? 'Manual' : ('Every ' + Math.round(parseInt(interval, 10) / 60) + 'm');
+      summary.textContent = contact
+        ? ('Auto Check-In: ' + intLabel + ' · Contact: ' + contact)
+        : ('Trip Safety Check-In (' + intLabel + ')');
+    }
+  };
+
+  (function loadSafetyPrefs() {
+    try {
+      var c = localStorage.getItem('sw_trusted_contact') || '';
+      var i = localStorage.getItem('sw_checkin_interval') || '180';
+      var contactInput = document.getElementById('trusted-contact-input');
+      var intervalSelect = document.getElementById('checkin-interval-select');
+      if (contactInput && c) contactInput.value = c;
+      if (intervalSelect) intervalSelect.value = i;
+      window.saveSafetyPrefs();
+    } catch (e) {}
+  })();
 })();
 </script>
 {{end}}

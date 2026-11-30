@@ -97,12 +97,9 @@
 <script>
 (function () {
   var DEF = [{{.DefaultLat}}, {{.DefaultLng}}];
-  var map = L.map('map').setView(DEF, 14);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-    maxZoom: 19,
-    subdomains: 'abcd',
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-  }).addTo(map);
+  var mapWrap = document.querySelector('.map-wrap');
+  var map = UberMap.init('map', DEF, 14);
+  UberMap.add3DControl(map, mapWrap);
 
   var mDriver = null, mPick = null, mDrop = null;
   var walkTimer = null, cur = null, target = null;
@@ -111,16 +108,19 @@
   var label = document.getElementById('online-label');
   var ring  = document.getElementById('online-ring');
 
-  var carIcon = L.divIcon({
-    html: '<div class="vehicle-marker-glow"><div class="radar-ring green"></div><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" fill="#052e16" stroke="#10b981" stroke-width="2"/><path d="M12 6L16 16L12 14L8 16L12 6Z" fill="#6ee7b7"/></svg></div>',
-    className: 'smooth-marker', iconSize:[32,32], iconAnchor:[16,16]
-  });
-  var pickIcon = L.divIcon({ html: '<div style="width:14px;height:14px;border-radius:50%;background:#10b981;border:2px solid #fff;box-shadow:0 0 10px rgba(16,185,129,.8)"></div>', className:'', iconSize:[14,14], iconAnchor:[7,7] });
-  var dropIcon = L.divIcon({ html: '<div style="width:14px;height:14px;border-radius:50%;background:#a78bfa;border:2px solid #fff;box-shadow:0 0 10px rgba(167,139,250,.8)"></div>', className:'', iconSize:[14,14], iconAnchor:[7,7] });
-
   window.setDriverMarker = function (lat, lng) {
     var ll = [lat, lng];
-    if (mDriver) mDriver.setLatLng(ll); else mDriver = L.marker(ll, { icon: carIcon }).addTo(map).bindTooltip('You');
+    if (mDriver) {
+      mDriver.moveTo(ll, 1600);
+    } else {
+      mDriver = UberMap.createVehicleMarker(ll, {
+        color: '#10b981',
+        secondary: '#064e3b',
+        bearing: 0,
+        headlights: true,
+        size: 46
+      }).addTo(map).bindTooltip('You (Driver)');
+    }
     map.panTo(ll, { animate: true, duration: 0.8 });
   };
 
@@ -180,12 +180,12 @@
     if (ins) ins.textContent = 'Heading to passenger pickup…';
 
     if (!cur) cur = { lat: DEF[0], lng: DEF[1] };
-    if (!mPick) mPick = L.marker([plat,plng], { icon: pickIcon }).addTo(map).bindTooltip('Pickup');
-    else mPick.setLatLng([plat,plng]);
-    if (!mDrop) mDrop = L.marker([dlat,dlng], { icon: dropIcon }).addTo(map).bindTooltip('Destination');
-    else mDrop.setLatLng([dlat,dlng]);
+    if (!mPick) mPick = UberMap.createPickupMarker([plat, plng], 'PASSENGER PICKUP').addTo(map);
+    else mPick.setLatLng([plat, plng]);
+    if (!mDrop) mDrop = UberMap.createDropoffMarker([dlat, dlng], 'DESTINATION').addTo(map);
+    else mDrop.setLatLng([dlat, dlng]);
     target = { lat: plat, lng: plng };
-    map.fitBounds([[plat,plng],[dlat,dlng],[cur.lat,cur.lng]], { padding:[52,52] });
+    map.fitBounds([[plat, plng], [dlat, dlng], [cur.lat, cur.lng]], { padding: [64, 64] });
     hint.textContent = 'Heading to pickup 🟢';
     startDrivingLoop();
   };

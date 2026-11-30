@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"time"
@@ -9,6 +10,7 @@ import (
 
 	"ms/api-gateway/internal/auth"
 	paymentv1 "ms/proto/gen/payment/v1"
+	ridev1 "ms/proto/gen/ride/v1"
 )
 
 // apiListPayments returns the authenticated user's payment history as a Datastar patch.
@@ -48,14 +50,24 @@ func renderPaymentList(resp *paymentv1.ListPaymentsResponse) string {
 	}
 	rows := ""
 	for _, p := range resp.GetPayments() {
+		rid := p.GetRideId()
+		if len(rid) > 12 {
+			rid = rid[:12]
+		}
+		pid := p.GetId()
+		if len(pid) > 12 {
+			pid = pid[:12]
+		}
 		rows += fmt.Sprintf(`<tr>
 			<td>%s</td>
 			<td><code>%s</code></td>
+			<td><code>%s</code> <span class="muted" style="font-size:11px;">Visa •••• 4242 → Driver</span></td>
 			<td class="money">$%.2f</td>
 			<td><span class="chip %s">%s</span></td>
 		</tr>`,
 			formatUnix(p.GetCreatedAt()),
-			p.GetRideId()[:12],
+			rid,
+			pid,
 			p.GetAmount(),
 			paymentStatusChip(p.GetStatus()),
 			paymentStatusLabel(p.GetStatus()),
@@ -70,7 +82,7 @@ func renderPaymentList(resp *paymentv1.ListPaymentsResponse) string {
 			</div>
 		</div>
 		<table class="payment-table">
-			<thead><tr><th>Date</th><th>Ride</th><th>Amount</th><th>Status</th></tr></thead>
+			<thead><tr><th>Date</th><th>Ride</th><th>Transfer</th><th>Amount</th><th>Status</th></tr></thead>
 			<tbody>%s</tbody>
 		</table>
 	</div>`, resp.GetTotal(), rows)

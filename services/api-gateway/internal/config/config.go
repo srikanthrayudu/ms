@@ -19,6 +19,7 @@ type Config struct {
 	JWTSecret               string
 	NATSURL                 string
 	LogLevel                string
+	CartoAPIKey             string
 }
 
 // Load reads configuration from environment with sensible defaults.
@@ -34,6 +35,7 @@ func Load() Config {
 		JWTSecret:               msconfig.Env("JWT_SECRET", "super-secret-change-me"),
 		NATSURL:                 msconfig.Env("NATS_URL", "nats://127.0.0.1:4222"),
 		LogLevel:                msconfig.Env("LOG_LEVEL", "info"),
+		CartoAPIKey:             msconfig.Env("CARTO_API_KEY", ""),
 	}
 }
 

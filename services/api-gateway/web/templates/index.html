@@ -22,11 +22,36 @@
   </div>
 
   <!-- Ride type preview badges -->
-  <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-bottom:52px;">
+  <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-bottom:44px;">
     <span class="safety-badge privacy">🛡️ Private trips</span>
     <span class="safety-badge">🧩 WASM pricing</span>
     <span class="safety-badge">🌊 Surge-aware</span>
-    <span class="safety-badge privacy">🔗 Decentralised matching</span>
+    <span class="safety-badge privacy">🔔 Safety Check-In</span>
+  </div>
+
+  <!-- How It Works (Wilderfound-inspired 3-step safety & trip flow) -->
+  <div class="how-it-works-section">
+    <div class="how-it-works-header">
+      <h2>How Swiftride protects every trip</h2>
+      <p class="muted">Fast booking with built-in check-ins, grace-period alerts, and instant SOS.</p>
+    </div>
+    <div class="how-it-works-grid">
+      <div class="hiw-step">
+        <span class="hiw-num">1</span>
+        <h3>Set Route &amp; Trusted Contact</h3>
+        <p>Pick your destination on the live 3D map and optionally set a trusted contact and check-in interval.</p>
+      </div>
+      <div class="hiw-step">
+        <span class="hiw-num">2</span>
+        <h3>Live Tracking &amp; Check-Ins</h3>
+        <p>Follow your driver in real time via SSE and tap once to log server-synced safety checkpoints mid-trip.</p>
+      </div>
+      <div class="hiw-step">
+        <span class="hiw-num">3</span>
+        <h3>Grace Period &amp; Auto-Alert</h3>
+        <p>If a scheduled check-in is missed, a grace countdown warns you before notifying your trusted contact.</p>
+      </div>
+    </div>
   </div>
 
   <div class="feature-grid">

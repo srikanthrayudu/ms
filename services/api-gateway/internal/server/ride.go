@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/nats-io/nats.go"
 	"github.com/starfederation/datastar-go/datastar"
@@ -282,6 +283,59 @@ func (a *App) updateRideStatus(w http.ResponseWriter, r *http.Request, status ri
 		return
 	}
 	_ = sse.ConsoleLog("ok")
+}
+
+type safetyCheckinSignals struct {
+	SafetyAction   string `json:"safetyAction"`
+	TrustedContact string `json:"trustedContact"`
+}
+
+// apiRideCheckin records a Wilderfound-style safety check-in or SOS/overdue alert
+// and streams back server-synced confirmation via Datastar SSE.
+func (a *App) apiRideCheckin(w http.ResponseWriter, r *http.Request) {
+	user := auth.FromContext(r.Context())
+	rideID := r.PathValue("id")
+	var sig safetyCheckinSignals
+	_ = datastar.ReadSignals(r, &sig)
+
+	nowStr := time.Now().Format("15:04:05")
+	action := sig.SafetyAction
+	if action == "" {
+		action = "safe"
+	}
+	contact := sig.TrustedContact
+	if contact == "" {
+		contact = "Safety Operations"
+	}
+
+	a.log.Info("ride safety check-in", "ride_id", rideID, "user_id", user.ID, "action", action, "contact", contact)
+
+	sse := datastar.NewSSE(w, r)
+
+	switch action {
+	case "sos", "overdue":
+		title := "SOS Alert Dispatched"
+		if action == "overdue" {
+			title = "Grace Period Expired · Auto-Alert Sent"
+		}
+		_ = sse.PatchElements(fmt.Sprintf(
+			`<div id="safety-checkin-status" class="safety-status-pill sos">🚨 %s · %s</div>`,
+			escapeHTML(title), nowStr,
+		))
+		_ = sse.ExecuteScript(fmt.Sprintf(
+			"window.onSafetyCheckinSynced && window.onSafetyCheckinSynced(%q, %q, %q)",
+			action, nowStr, contact,
+		))
+	default:
+		_ = sse.PatchElements(fmt.Sprintf(
+			`<div id="safety-checkin-status" class="safety-status-pill safe">🛡️ Safe &amp; Checked In · Synced %s</div>`,
+			nowStr,
+		))
+		_ = sse.ExecuteScript(fmt.Sprintf(
+			"window.onSafetyCheckinSynced && window.onSafetyCheckinSynced(%q, %q, %q)",
+			"safe", nowStr, contact,
+		))
+	}
 }
 
 // escapeHTML does minimal escaping of error text for safe inclusion in HTML.

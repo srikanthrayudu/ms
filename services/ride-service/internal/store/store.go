@@ -71,7 +71,7 @@ func New(db *sql.DB, log *slog.Logger) *Store {
 	return &Store{db: db, log: log}
 }
 
-// Migrate creates the rides and riders tables.
+// Migrate creates the rides and riders tables and applies idempotent column additions.
 func (s *Store) Migrate(ctx context.Context) error {
 	_, err := s.db.ExecContext(ctx, `
 		CREATE TABLE IF NOT EXISTS rides (
@@ -107,8 +107,23 @@ func (s *Store) Migrate(ctx context.Context) error {
 		);
 		CREATE INDEX IF NOT EXISTS idx_rides_passenger ON rides(passenger_id, requested_at DESC);
 		CREATE INDEX IF NOT EXISTS idx_rides_driver    ON rides(driver_id,    requested_at DESC);
-		CREATE INDEX IF NOT EXISTS idx_rides_pool      ON rides(ride_type, status, driver_id);
 	`)
+	if err != nil {
+		return err
+	}
+	// Idempotent column additions for schema upgrades — SQLite ignores "duplicate column" errors.
+	for _, stmt := range []string{
+		`ALTER TABLE rides ADD COLUMN ride_type        INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE rides ADD COLUMN max_riders       INTEGER NOT NULL DEFAULT 3`,
+		`ALTER TABLE rides ADD COLUMN rider_count      INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE rides ADD COLUMN surge_multiplier REAL    NOT NULL DEFAULT 1.0`,
+		`ALTER TABLE rides ADD COLUMN pickup_addr      TEXT    NOT NULL DEFAULT ''`,
+		`ALTER TABLE rides ADD COLUMN dropoff_addr     TEXT    NOT NULL DEFAULT ''`,
+		`ALTER TABLE rides ADD COLUMN completed_at     INTEGER NOT NULL DEFAULT 0`,
+	} {
+		_, _ = s.db.ExecContext(ctx, stmt) // ignore "duplicate column" errors
+	}
+	_, err = s.db.ExecContext(ctx, `CREATE INDEX IF NOT EXISTS idx_rides_pool ON rides(ride_type, status, driver_id)`)
 	return err
 }
 
