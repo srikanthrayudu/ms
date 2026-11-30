@@ -29,6 +29,21 @@
     </div>
   </div>
 
+  <!-- Demo Wallet & Instant Transfer -->
+  <div class="card" style="margin-bottom:20px;padding:20px;border-color:rgba(16,185,129,.35);">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+      <div>
+        <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);">Swiftride Demo Wallet</div>
+        <div style="font-size:1.8rem;font-weight:900;color:var(--green);margin-top:2px;" id="demo-wallet-balance">$250.00</div>
+        <div style="font-size:11px;color:var(--muted);" id="demo-wallet-status">Instant demo settlement enabled · Auto-debits on drop-off</div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn ghost sm" type="button" onclick="topUpDemoWallet(50)">+ Add $50 Demo Funds</button>
+        <button class="btn primary sm" type="button" onclick="transferToBank()">💸 Transfer to Bank (•••• 8891)</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Saved Payment Methods Card -->
   <div class="card" style="margin-bottom:20px;padding:20px;">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
@@ -66,12 +81,48 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+  renderDemoWallet();
   var list = document.getElementById('payment-list');
   if (list) {
     new MutationObserver(enrichPayments).observe(list, { childList: true, subtree: true });
   }
   setTimeout(enrichPayments, 400);
 });
+
+function getDemoWallet() {
+  try {
+    var v = parseFloat(localStorage.getItem('sw_demo_wallet'));
+    return isNaN(v) ? 250.00 : v;
+  } catch (e) { return 250.00; }
+}
+function setDemoWallet(val) {
+  try { localStorage.setItem('sw_demo_wallet', val.toFixed(2)); } catch (e) {}
+  renderDemoWallet();
+}
+function renderDemoWallet() {
+  var el = document.getElementById('demo-wallet-balance');
+  if (el) el.textContent = '$' + getDemoWallet().toFixed(2);
+}
+window.topUpDemoWallet = function(amt) {
+  var next = getDemoWallet() + amt;
+  setDemoWallet(next);
+  var st = document.getElementById('demo-wallet-status');
+  if (st) st.textContent = '✅ Loaded +$' + amt.toFixed(2) + ' from Visa •••• 4242 · Ref: tx_topup_' + (Date.now() % 10000);
+  if (window.showToast) window.showToast('Added $' + amt.toFixed(2) + ' demo funds to wallet', 'success');
+};
+window.transferToBank = function() {
+  var cur = getDemoWallet();
+  if (cur <= 0) {
+    if (window.showToast) window.showToast('Wallet balance is $0.00', 'warning');
+    return;
+  }
+  var amt = Math.min(cur, 50);
+  setDemoWallet(cur - amt);
+  var ref = 'tx_bank_' + (Date.now() % 100000);
+  var st = document.getElementById('demo-wallet-status');
+  if (st) st.textContent = '💸 Transferred $' + amt.toFixed(2) + ' to Checking •••• 8891 · Ref: ' + ref;
+  if (window.showToast) window.showToast('Transferred $' + amt.toFixed(2) + ' to bank (' + ref + ')', 'success');
+};
 
 function enrichPayments() {
   var list = document.getElementById('payment-list');

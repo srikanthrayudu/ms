@@ -170,6 +170,21 @@
       </div>
     </div>
 
+    <!-- Live Money Transfer Receipt -->
+    <div id="transfer-receipt-box" style="margin-bottom:16px;padding:12px 14px;background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.3);border-radius:10px;font-size:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <span style="font-weight:700;color:#6ee7b7;">💸 Demo Money Transfer</span>
+        <span class="chip chip-green" id="tr-status" style="font-size:10px;">SETTLED</span>
+      </div>
+      <div style="color:var(--text2);margin-bottom:4px;">
+        <code>Visa •••• 4242</code> ➔ <code>Swiftride Escrow</code> ➔ <code id="tr-to">Driver Wallet</code>
+      </div>
+      <div style="display:flex;justify-content:space-between;color:var(--muted);font-size:11px;">
+        <span>Ref: <code id="tr-ref">settling…</code></span>
+        <span>Driver payout (85% + tip): <strong id="tr-driver-payout" style="color:var(--green)">$0.00</strong></span>
+      </div>
+    </div>
+
     <!-- Tip Selector -->
     <div style="margin-bottom:18px;">
       <div style="font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-bottom:8px;">
@@ -209,6 +224,8 @@
   var mPick = null, mDrop = null, mDriver = null, routeLine = null;
   var etaTimer = null, etaMins = 4;
   var currentStatus = '';
+  var selectedTip = 2;
+  var transferSettled = false;
 
   function refreshRoute() {
     var pts = [];
@@ -304,8 +321,31 @@
       var rw = document.getElementById('rating-widget');
       if (rw) rw.classList.add('visible');
       if (etaTimer) clearInterval(etaTimer);
+      if (!transferSettled) {
+        transferSettled = true;
+        settleDemoTransfer(0);
+      }
     }
     if (st === 'CANCELLED' && etaTimer) clearInterval(etaTimer);
+  }
+
+  function settleDemoTransfer(tipAmt) {
+    return fetch('/api/payments/{{.RideID}}/transfer', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tip: tipAmt || 0, method: 'Visa •••• 4242' })
+    }).then(function(r) { return r.ok ? r.json() : null; }).then(function(d) {
+      if (!d) return null;
+      var refEl = document.getElementById('tr-ref');
+      var toEl = document.getElementById('tr-to');
+      var payEl = document.getElementById('tr-driver-payout');
+      var stEl = document.getElementById('tr-status');
+      if (refEl) refEl.textContent = d.tx_ref || d.payment_id;
+      if (toEl) toEl.textContent = d.to_account || 'Driver Wallet';
+      if (payEl) payEl.textContent = '$' + Number(d.driver_payout || 0).toFixed(2);
+      if (stEl) stEl.textContent = d.status || 'SETTLED';
+      return d;
+    }).catch(function(){ return null; });
   }
 
   window.placePickup = function (lat, lng) {
@@ -363,6 +403,7 @@
   window.selectTip = function(el, amt) {
     document.querySelectorAll('.tip-pill').forEach(function(p){ p.classList.remove('selected'); });
     el.classList.add('selected');
+    selectedTip = amt || 0;
   };
 
   window.callDriver = function() {
@@ -374,11 +415,16 @@
   };
 
   window.submitRating = function() {
-    var rw = document.getElementById('rating-widget');
-    if (rw) {
-      rw.innerHTML = '<div class="trip-complete-banner" style="text-align:center;padding:24px 16px;">🌟 Thank you for your feedback! Your rating has been recorded.<br><small class="muted" style="margin-top:8px;display:block;">Redirecting to home in 2 seconds…</small></div>';
-    }
-    setTimeout(function(){ window.location.href = '/dashboard'; }, 2200);
+    var btn = document.getElementById('rating-submit-btn');
+    if (btn) { btn.disabled = true; btn.textContent = 'Settling transfer…'; }
+    settleDemoTransfer(selectedTip).then(function(d) {
+      var rw = document.getElementById('rating-widget');
+      var txNote = d ? ('<div style="margin-top:8px;font-size:12px;color:#6ee7b7;">💸 $' + Number(d.total_transferred).toFixed(2) + ' transferred (incl. $' + Number(d.tip_amount).toFixed(2) + ' tip) · Ref: <code>' + d.tx_ref + '</code></div>') : '';
+      if (rw) {
+        rw.innerHTML = '<div class="trip-complete-banner" style="text-align:center;padding:24px 16px;">🌟 Thank you for your feedback! Payment &amp; rating settled.' + txNote + '<br><small class="muted" style="margin-top:8px;display:block;">Redirecting to home in 2 seconds…</small></div>';
+      }
+      setTimeout(function(){ window.location.href = '/dashboard'; }, 2200);
+    });
   };
 
   window.shareTrip = function() {

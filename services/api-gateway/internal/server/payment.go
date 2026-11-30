@@ -141,3 +141,70 @@ func (a *App) pagePayments(w http.ResponseWriter, r *http.Request) {
 	u := auth.FromContext(r.Context())
 	a.render(w, "payments", PageData{User: u, UserName: a.userName(r.Context(), u)})
 }
+
+// apiDemoTransfer settles (if needed) and returns a demo money-transfer receipt
+// for a completed ride, including optional tip and driver payout split.
+func (a *App) apiDemoTransfer(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	rideID := r.PathValue("rideId")
+	var req struct {
+		Tip    float64 `json:"tip"`
+		Method string  `json:"method"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&req)
+	if req.Tip < 0 {
+		req.Tip = 0
+	}
+	if req.Method == "" {
+		req.Method = "Visa •••• 4242"
+	}
+
+	p, err := a.clients.Payment.GetPayment(r.Context(), &paymentv1.GetPaymentRequest{RideId: rideID})
+	if err != nil {
+		// Give the async NATS rides.*.completed consumer a brief moment to finish writing.
+		time.Sleep(150 * time.Millisecond)
+		p, err = a.clients.Payment.GetPayment(r.Context(), &paymentv1.GetPaymentRequest{RideId: rideID})
+	}
+	if err != nil {
+		// Fallback: settle directly if async consumer hasn't processed yet.
+		ride, rErr := a.clients.Ride.GetRide(r.Context(), &ridev1.GetRideRequest{Id: rideID})
+		if rErr != nil {
+			http.Error(w, `{"error":"ride not found"}`, http.StatusNotFound)
+			return
+		}
+		p, err = a.clients.Payment.ChargeRide(r.Context(), &paymentv1.ChargeRideRequest{
+			RideId:      ride.GetId(),
+			PassengerId: ride.GetPassengerId(),
+			DriverId:    ride.GetDriverId(),
+			Amount:      ride.GetFare(),
+		})
+		if err != nil {
+			// If SQLITE_BUSY occurred because NATS handler just inserted it, read it back.
+			time.Sleep(100 * time.Millisecond)
+			p, err = a.clients.Payment.GetPayment(r.Context(), &paymentv1.GetPaymentRequest{RideId: rideID})
+			if err != nil {
+				http.Error(w, `{"error":"failed to settle payment"}`, http.StatusInternalServerError)
+				return
+			}
+		}
+	}
+
+	base := p.GetAmount()
+	total := base + req.Tip
+	driverPayout := base*0.85 + req.Tip
+	platformFee := base * 0.15
+
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"payment_id":        p.GetId(),
+		"ride_id":           p.GetRideId(),
+		"tx_ref":            fmt.Sprintf("tx_%s_%d", p.GetId(), time.Now().Unix()%10000),
+		"base_amount":       base,
+		"tip_amount":        req.Tip,
+		"total_transferred": total,
+		"driver_payout":     driverPayout,
+		"platform_fee":      platformFee,
+		"from_account":      req.Method,
+		"to_account":        "Driver Wallet (" + p.GetDriverId() + ")",
+		"status":            "SETTLED",
+	})
+}
