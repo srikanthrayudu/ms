@@ -170,6 +170,19 @@
       </div>
     </div>
 
+    <!-- Payment Method Selector -->
+    <div style="margin-bottom:16px;">
+      <div style="font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.07em;margin-bottom:8px;">
+        Choose payment method:
+      </div>
+      <div class="tip-selector" id="pay-method-selector">
+        <span class="tip-pill selected" onclick="selectPayMethod(this, 'Visa •••• 4242')">💳 Visa •••• 4242</span>
+        <span class="tip-pill" onclick="selectPayMethod(this, 'Swiftride Demo Wallet')">💰 Demo Wallet</span>
+        <span class="tip-pill" onclick="selectPayMethod(this, 'Hopr Private Token')">🛡️ Hopr Token</span>
+        <span class="tip-pill" onclick="selectPayMethod(this, 'Cash to Driver')">💵 Cash</span>
+      </div>
+    </div>
+
     <!-- Live Money Transfer Receipt -->
     <div id="transfer-receipt-box" style="margin-bottom:16px;padding:12px 14px;background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.3);border-radius:10px;font-size:12px;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
@@ -177,11 +190,12 @@
         <span class="chip chip-green" id="tr-status" style="font-size:10px;">SETTLED</span>
       </div>
       <div style="color:var(--text2);margin-bottom:4px;">
-        <code>Visa •••• 4242</code> ➔ <code>Swiftride Escrow</code> ➔ <code id="tr-to">Driver Wallet</code>
+        <code id="tr-from">Visa •••• 4242</code> ➔ <code>Swiftride Escrow</code> ➔ <code id="tr-to">Driver Wallet</code>
       </div>
-      <div style="display:flex;justify-content:space-between;color:var(--muted);font-size:11px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;color:var(--muted);font-size:11px;">
         <span>Ref: <code id="tr-ref">settling…</code></span>
         <span>Driver payout (85% + tip): <strong id="tr-driver-payout" style="color:var(--green)">$0.00</strong></span>
+        <button type="button" class="btn ghost sm" onclick="window.print()" style="padding:2px 8px;font-size:11px;">🖨️ Print</button>
       </div>
     </div>
 
@@ -207,7 +221,7 @@
       <textarea id="rating-feedback" placeholder="Leave a compliment or feedback (optional)…" rows="2" style="width:100%;resize:vertical;"></textarea>
     </div>
     <button class="btn primary w-full" id="rating-submit-btn" onclick="submitRating()">
-      Submit Rating &amp; Finish →
+      💳 Confirm Payment, Tip &amp; Rate →
     </button>
   </div>
 
@@ -225,6 +239,7 @@
   var etaTimer = null, etaMins = 4;
   var currentStatus = '';
   var selectedTip = 2;
+  var selectedPayMethod = 'Visa •••• 4242';
   var transferSettled = false;
 
   function refreshRoute() {
@@ -333,13 +348,15 @@
     return fetch('/api/payments/{{.RideID}}/transfer', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tip: tipAmt || 0, method: 'Visa •••• 4242' })
+      body: JSON.stringify({ tip: tipAmt || 0, method: selectedPayMethod })
     }).then(function(r) { return r.ok ? r.json() : null; }).then(function(d) {
       if (!d) return null;
+      var fromEl = document.getElementById('tr-from');
       var refEl = document.getElementById('tr-ref');
       var toEl = document.getElementById('tr-to');
       var payEl = document.getElementById('tr-driver-payout');
       var stEl = document.getElementById('tr-status');
+      if (fromEl) fromEl.textContent = d.from_account || selectedPayMethod;
       if (refEl) refEl.textContent = d.tx_ref || d.payment_id;
       if (toEl) toEl.textContent = d.to_account || 'Driver Wallet';
       if (payEl) payEl.textContent = '$' + Number(d.driver_payout || 0).toFixed(2);
@@ -400,28 +417,63 @@
     }
   };
 
+  window.selectPayMethod = function(el, method) {
+    var box = document.getElementById('pay-method-selector');
+    if (box) box.querySelectorAll('.tip-pill').forEach(function(p){ p.classList.remove('selected'); });
+    el.classList.add('selected');
+    selectedPayMethod = method;
+    var fromEl = document.getElementById('tr-from');
+    if (fromEl) fromEl.textContent = method;
+  };
+
   window.selectTip = function(el, amt) {
-    document.querySelectorAll('.tip-pill').forEach(function(p){ p.classList.remove('selected'); });
+    el.parentElement.querySelectorAll('.tip-pill').forEach(function(p){ p.classList.remove('selected'); });
     el.classList.add('selected');
     selectedTip = amt || 0;
   };
 
   window.callDriver = function() {
-    alert('Calling driver via encrypted in-app VoIP…\n\n(Driver connection simulated)');
+    fetch('/api/rides/{{.RideID}}/message', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'call', message: 'Passenger is calling you via encrypted VoIP' })
+    }).then(function() {
+      if (window.showToast) window.showToast('📞 Encrypted VoIP call signal sent to driver!', 'info');
+    }).catch(function(){});
   };
   window.messageDriver = function() {
     var msg = prompt('Enter a message for your driver: (e.g. "Waiting by the lobby doors")');
-    if (msg) alert('Message sent to driver: "' + msg + '"');
+    if (!msg) return;
+    fetch('/api/rides/{{.RideID}}/message', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'chat', message: msg })
+    }).then(function() {
+      if (window.showToast) window.showToast('💬 Sent to driver: "' + msg + '"', 'success');
+    }).catch(function(){});
   };
 
   window.submitRating = function() {
     var btn = document.getElementById('rating-submit-btn');
-    if (btn) { btn.disabled = true; btn.textContent = 'Settling transfer…'; }
-    settleDemoTransfer(selectedTip).then(function(d) {
+    if (btn) { btn.disabled = true; btn.textContent = 'Settling payment & rating…'; }
+    var starEl = document.getElementById('star-rating-comp');
+    var stars = starEl ? parseInt(starEl.getAttribute('value') || '5', 10) : 5;
+    var fbEl = document.getElementById('rating-feedback');
+    var feedback = fbEl ? fbEl.value.trim() : '';
+
+    Promise.all([
+      settleDemoTransfer(selectedTip),
+      fetch('/api/rides/{{.RideID}}/rate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ stars: stars, feedback: feedback })
+      }).catch(function(){})
+    ]).then(function(results) {
+      var d = results[0];
       var rw = document.getElementById('rating-widget');
-      var txNote = d ? ('<div style="margin-top:8px;font-size:12px;color:#6ee7b7;">💸 $' + Number(d.total_transferred).toFixed(2) + ' transferred (incl. $' + Number(d.tip_amount).toFixed(2) + ' tip) · Ref: <code>' + d.tx_ref + '</code></div>') : '';
+      var txNote = d ? ('<div style="margin-top:8px;font-size:12px;color:#6ee7b7;">💸 $' + Number(d.total_transferred).toFixed(2) + ' paid via ' + (d.from_account || selectedPayMethod) + ' (incl. $' + Number(d.tip_amount).toFixed(2) + ' tip) · Ref: <code>' + d.tx_ref + '</code></div>') : '';
       if (rw) {
-        rw.innerHTML = '<div class="trip-complete-banner" style="text-align:center;padding:24px 16px;">🌟 Thank you for your feedback! Payment &amp; rating settled.' + txNote + '<br><small class="muted" style="margin-top:8px;display:block;">Redirecting to home in 2 seconds…</small></div>';
+        rw.innerHTML = '<div class="trip-complete-banner" style="text-align:center;padding:24px 16px;">🌟 ' + stars + '★ rating recorded &amp; payment settled!' + txNote + '<br><small class="muted" style="margin-top:8px;display:block;">Redirecting to home in 2 seconds…</small></div>';
       }
       setTimeout(function(){ window.location.href = '/dashboard'; }, 2200);
     });

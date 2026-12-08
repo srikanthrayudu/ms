@@ -77,6 +77,36 @@
       Loading verified payment ledger…
     </div>
   </div>
+
+  <!-- Printable Trip Receipt Modal -->
+  <div id="receipt-modal" class="modal-backdrop" onclick="if(event.target===this)closeReceiptModal()">
+    <div class="glass-modal" style="max-width:440px;">
+      <button type="button" class="modal-close-btn" onclick="closeReceiptModal()">×</button>
+      <div style="text-align:center;margin-bottom:16px;">
+        <div style="font-size:28px;">⚡</div>
+        <h3 style="margin:4px 0;">Swiftride Official Receipt</h3>
+        <span class="muted" style="font-size:11px;" id="rcpt-date">—</span>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;font-size:13px;margin-bottom:16px;">
+        <div style="display:flex;justify-content:space-between;padding:8px 12px;background:var(--panel2);border-radius:6px;">
+          <span class="muted">Payment ID</span><code id="rcpt-pid">—</code>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding:8px 12px;background:var(--panel2);border-radius:6px;">
+          <span class="muted">Ride ID</span><code id="rcpt-rid">—</code>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding:8px 12px;background:var(--panel2);border-radius:6px;">
+          <span class="muted">Method</span><span>Visa •••• 4242 → Escrow</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding:8px 12px;background:var(--panel2);border-radius:6px;">
+          <span class="muted">Status</span><strong id="rcpt-status" style="color:var(--green);">Paid</strong>
+        </div>
+        <div style="display:flex;justify-content:space-between;padding:12px;background:rgba(139,92,246,.15);border:1px solid var(--border3);border-radius:6px;font-size:15px;">
+          <strong>Total Paid</strong><strong id="rcpt-amt" style="color:var(--purple-l);">$0.00</strong>
+        </div>
+      </div>
+      <button type="button" class="btn primary w-full" onclick="window.print()">🖨️ Print / Save PDF Receipt</button>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -150,6 +180,18 @@ function enrichPayments() {
   document.getElementById('stat-total').textContent = '$' + total.toFixed(2);
   document.getElementById('stat-avg').textContent = count > 0 ? '$' + (total / count).toFixed(2) : '$0.00';
 }
+
+window.openReceiptModal = function(pid, rid, dt, amt, status) {
+  document.getElementById('rcpt-pid').textContent = pid;
+  document.getElementById('rcpt-rid').textContent = rid;
+  document.getElementById('rcpt-date').textContent = dt;
+  document.getElementById('rcpt-amt').textContent = '$' + amt;
+  document.getElementById('rcpt-status').textContent = status;
+  document.getElementById('receipt-modal').classList.add('active');
+};
+window.closeReceiptModal = function() {
+  document.getElementById('receipt-modal').classList.remove('active');
+};
 
 window.exportReceipts = function() {
   var list = document.getElementById('payment-list');

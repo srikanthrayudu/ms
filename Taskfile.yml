@@ -339,11 +339,12 @@ tasks:
       - echo "  ☸️  Current kubectl context namespace set to 'rideshare'"
 
   k8s:forward:obs:
-    desc: Port-forward Jaeger (16686) and Prometheus (9090) to localhost
+    desc: Port-forward Grafana (3000), Jaeger (16686), and Prometheus (9090) to localhost
     cmds:
+      - 'echo "  📊 Grafana    -> http://localhost:3000 (admin/admin or anonymous)"'
       - 'echo "  📈 Prometheus -> http://localhost:9090"'
       - 'echo "  🔍 Jaeger UI  -> http://localhost:16686"'
-      - kubectl -n rideshare port-forward svc/prometheus 9090:9090 & kubectl -n rideshare port-forward svc/jaeger 16686:16686
+      - kubectl -n rideshare port-forward svc/grafana 3000:3000 & kubectl -n rideshare port-forward svc/prometheus 9090:9090 & kubectl -n rideshare port-forward svc/jaeger 16686:16686
 
   k8s:chaos:
     desc: Terminate a random microservice pod to demonstrate Kubernetes self-healing

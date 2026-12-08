@@ -15,6 +15,7 @@ import (
 	"ms/api-gateway/internal/auth"
 	driverv1 "ms/proto/gen/driver/v1"
 	locationv1 "ms/proto/gen/location/v1"
+	paymentv1 "ms/proto/gen/payment/v1"
 	ridev1 "ms/proto/gen/ride/v1"
 	"ms/shared/events"
 )
@@ -99,6 +100,14 @@ func (a *App) apiDriverStream(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Hydrate persisted driver earnings and completed trip count on connect.
+	if payResp, err := a.clients.Payment.ListPayments(r.Context(), &paymentv1.ListPaymentsRequest{
+		UserId: user.ID, Role: "driver", Limit: 50,
+	}); err == nil {
+		_ = sse.ExecuteScript(fmt.Sprintf("window.initDriverStats && window.initDriverStats(%.2f, %d)",
+			payResp.GetTotal(), len(payResp.GetPayments())))
+	}
+
 	// Push the driver's current active ride if one exists.
 	if list, err := a.clients.Ride.ListMyRides(r.Context(), &ridev1.ListMyRidesRequest{
 		UserId: user.ID, Role: "driver", Limit: 5,
@@ -140,6 +149,32 @@ func (a *App) apiDriverStream(w http.ResponseWriter, r *http.Request) {
 		defer sub.Unsubscribe()
 	}
 
+	chatSub, chatErr := a.nc.Subscribe("rides.*.chat", func(m *nats.Msg) {
+		if sse.IsClosed() {
+			return
+		}
+		var msg struct {
+			RideID  string `json:"ride_id"`
+			Kind    string `json:"kind"`
+			Message string `json:"message"`
+		}
+		if err := json.Unmarshal(m.Data, &msg); err != nil || msg.Message == "" {
+			return
+		}
+		ride, err := a.clients.Ride.GetRide(context.Background(), &ridev1.GetRideRequest{Id: msg.RideID})
+		if err != nil || ride.GetDriverId() != user.ID {
+			return
+		}
+		prefix := "💬 Passenger: "
+		if msg.Kind == "call" {
+			prefix = "📞 "
+		}
+		_ = sse.ExecuteScript(fmt.Sprintf("window.showToast && window.showToast(%q, 'info')", prefix+msg.Message))
+	})
+	if chatErr == nil {
+		defer chatSub.Unsubscribe()
+	}
+
 	<-r.Context().Done()
 }
 
@@ -161,7 +196,28 @@ func (a *App) apiRideAccept(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = sse.PatchElements(`<div id="driver-status"></div>`)
 	_ = sse.PatchElements(`<div id="ride-offers"></div>`)
+	_ = sse.ExecuteScript("window.showOpenOffersOnMap && window.showOpenOffersOnMap([])")
 	sendDriverRide(sse, ride)
+}
+
+// apiDriverDemoRequest creates a nearby demo passenger ride request so a driver
+// can test accepting, picking up, and completing a ride from /driver.
+func (a *App) apiDriverDemoRequest(w http.ResponseWriter, r *http.Request) {
+	user := auth.FromContext(r.Context())
+	ride, err := a.clients.Ride.RequestRide(r.Context(), &ridev1.RequestRideRequest{
+		PassengerId: "demo_pax_" + user.ID,
+		Pickup:      &ridev1.GeoPoint{Latitude: 40.7205, Longitude: -73.9985},
+		Dropoff:     &ridev1.GeoPoint{Latitude: 40.7580, Longitude: -73.9855},
+		Type:        ridev1.RideType_SOLO,
+	})
+	sse := datastar.NewSSE(w, r)
+	if err != nil {
+		_ = sse.PatchElements(fmt.Sprintf(`<div id="driver-status" class="status error">%s</div>`, escapeHTML(err.Error())))
+		return
+	}
+	_ = sse.ExecuteScript("window.showToast && window.showToast('📍 Demo passenger request spawned!', 'info')")
+	a.pushRideOffers(r.Context(), sse, user.ID)
+	_ = ride
 }
 
 // pushRideOffers renders the #ride-offers panel: open ride requests the driver
@@ -176,6 +232,7 @@ func (a *App) pushRideOffers(ctx context.Context, sse *datastar.ServerSentEventG
 		for _, ride := range list.GetRides() {
 			if isActiveRide(ride.GetStatus()) {
 				_ = sse.PatchElements(`<div id="ride-offers"></div>`)
+				_ = sse.ExecuteScript("window.showOpenOffersOnMap && window.showOpenOffersOnMap([])")
 				return
 			}
 		}
@@ -186,6 +243,40 @@ func (a *App) pushRideOffers(ctx context.Context, sse *datastar.ServerSentEventG
 		return
 	}
 	_ = sse.PatchElements(renderRideOffers(open.GetRides(), driverID))
+	_ = sse.ExecuteScript(renderOffersMapScript(open.GetRides(), driverID))
+}
+
+func renderOffersMapScript(rides []*ridev1.Ride, driverID string) string {
+	type mapOffer struct {
+		ID         string  `json:"id"`
+		Kind       string  `json:"kind"`
+		DistKm     float64 `json:"distKm"`
+		PickupLat  float64 `json:"pickupLat"`
+		PickupLng  float64 `json:"pickupLng"`
+		DropoffLat float64 `json:"dropoffLat"`
+		DropoffLng float64 `json:"dropoffLng"`
+	}
+	offers := make([]mapOffer, 0, len(rides))
+	for _, r := range rides {
+		if r.GetPassengerId() == driverID || r.GetPickup() == nil || r.GetDropoff() == nil {
+			continue
+		}
+		kind := "Solo"
+		if r.GetType() == ridev1.RideType_POOL {
+			kind = "Pool"
+		}
+		offers = append(offers, mapOffer{
+			ID:         r.GetId(),
+			Kind:       kind,
+			DistKm:     r.GetDistanceMeters() / 1000,
+			PickupLat:  r.GetPickup().GetLatitude(),
+			PickupLng:  r.GetPickup().GetLongitude(),
+			DropoffLat: r.GetDropoff().GetLatitude(),
+			DropoffLng: r.GetDropoff().GetLongitude(),
+		})
+	}
+	raw, _ := json.Marshal(offers)
+	return "window.showOpenOffersOnMap && window.showOpenOffersOnMap(" + string(raw) + ")"
 }
 
 // renderRideOffers returns the #ride-offers element listing acceptable rides.
@@ -231,7 +322,7 @@ func sendDriverRide(sse *datastar.ServerSentEventGenerator, ride *ridev1.Ride) {
 			ride.GetDropoff().GetLatitude(), ride.GetDropoff().GetLongitude(),
 		))
 	}
-	_ = sse.ExecuteScript(fmt.Sprintf("window.onRideStatus(%q)", ride.GetStatus().String()))
+	_ = sse.ExecuteScript(fmt.Sprintf("window.onRideStatus(%q, %.2f)", ride.GetStatus().String(), ride.GetFare()))
 }
 
 // renderDriverRidePanel returns the #current-ride element with clean copy and controls.
@@ -261,7 +352,17 @@ func renderDriverRidePanel(ride *ridev1.Ride) string {
 	case ridev1.RideStatus_ONGOING:
 		controls = fmt.Sprintf(`<button class="btn success sm" data-on:click="@post('/api/rides/%s/complete')">Complete trip →</button>`, id)
 	case ridev1.RideStatus_COMPLETED:
-		controls = fmt.Sprintf(`<div class="fare">$%.2f earned</div>`, ride.GetFare())
+		payout := ride.GetFare() * 0.85
+		controls = fmt.Sprintf(`<div style="width:100%%;padding:12px;background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.3);border-radius:10px;">
+			<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+				<span style="font-weight:700;color:#6ee7b7;">💸 Payment Settled · $%.2f</span>
+				<span class="chip chip-green" style="font-size:10px;">Your Payout (85%%): $%.2f</span>
+			</div>
+			<div style="display:flex;gap:8px;flex-wrap:wrap;">
+				<a href="/payments" class="btn success sm">💳 View Payout &amp; Transfer to Bank →</a>
+				<button type="button" class="btn ghost sm" onclick="document.getElementById('current-ride').innerHTML=''">Ready for Next Ride</button>
+			</div>
+		</div>`, ride.GetFare(), payout)
 	case ridev1.RideStatus_CANCELLED:
 		controls = `<span class="muted">Trip was cancelled.</span>`
 	}

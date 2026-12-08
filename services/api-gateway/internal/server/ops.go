@@ -160,3 +160,110 @@ func (a *App) apiOpsStream(w http.ResponseWriter, r *http.Request) {
 
 	<-r.Context().Done()
 }
+
+// apiOpsSimulate publishes a brief simulated fleet + NATS ride-event burst so
+// the Operations Command Center lights up immediately during live demos.
+func (a *App) apiOpsSimulate(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	if !a.natsOK() {
+		http.Error(w, `{"error":"NATS not connected"}`, http.StatusServiceUnavailable)
+		return
+	}
+	go func() {
+		drivers := []struct {
+			id  string
+			lat float64
+			lng float64
+		}{
+			{"sim-cab-01", 40.7580, -73.9855},
+			{"sim-cab-02", 40.7484, -73.9857},
+			{"sim-cab-03", 40.7306, -73.9866},
+			{"sim-cab-04", 40.7128, -74.0060},
+			{"sim-cab-05", 40.7685, -73.9822},
+		}
+		for step := 0; step < 6; step++ {
+			for i, d := range drivers {
+				ev := events.DriverLocationEvent{
+					DriverID:  d.id,
+					Latitude:  d.lat + float64(step)*0.0012*float64((i%2)*2-1),
+					Longitude: d.lng + float64(step)*0.0010*float64(((i+1)%2)*2-1),
+					Timestamp: events.Now(),
+				}
+				if b, err := json.Marshal(ev); err == nil {
+					_ = a.nc.Publish(events.DriverLocationSubject(d.id), b)
+				}
+			}
+			if step == 1 {
+				re := events.RideEvent{Type: events.RideMatched, RideID: "sim_ride_101", DriverID: "sim-cab-01", Status: "MATCHED", Timestamp: events.Now()}
+				if b, err := json.Marshal(re); err == nil {
+					_ = a.nc.Publish(events.RideSubject("sim_ride_101", events.RideMatched), b)
+				}
+			}
+			if step == 4 {
+				re := events.RideEvent{Type: events.RideCompleted, RideID: "sim_ride_101", DriverID: "sim-cab-01", Status: "COMPLETED", Fare: 18.40, Timestamp: events.Now()}
+				if b, err := json.Marshal(re); err == nil {
+					_ = a.nc.Publish(events.RideSubject("sim_ride_101", events.RideCompleted), b)
+				}
+			}
+			time.Sleep(1200 * time.Millisecond)
+		}
+	}()
+	_ = json.NewEncoder(w).Encode(map[string]any{"status": "simulating", "drivers": 5})
+}
+
+// apiOpsStress runs 50 concurrent in-process WASM fare calculations and publishes
+// surge/dispatch telemetry so Grafana and /ops show live load activity.
+func (a *App) apiOpsStress(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	start := time.Now()
+	const runs = 50
+	for i := 0; i < runs; i++ {
+		if a.wasm != nil {
+			_, _ = a.wasm.Calculate(r.Context(), wasmengine.FareRequest{
+				DistanceMeters:  float64(2000 + i*150),
+				Riders:          (i % 2) + 1,
+				SurgeMultiplier: 1.0 + float64(i%5)*0.2,
+				RideType:        "SOLO",
+			})
+		}
+	}
+	elapsedMs := float64(time.Since(start).Microseconds()) / 1000.0
+	if a.natsOK() {
+		ev, _ := json.Marshal(events.RideEvent{
+			Type:      "ops.stress",
+			RideID:    fmt.Sprintf("stress_%d_wasm", runs),
+			Status:    "COMPLETED",
+			Timestamp: events.Now(),
+		})
+		_ = a.nc.Publish(events.RideSubject("stress", "bench"), ev)
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"runs":       runs,
+		"total_ms":   elapsedMs,
+		"avg_ms":     elapsedMs / runs,
+		"wasm_bytes": a.wasmSizeBytes,
+	})
+}
+
+// apiOpsWasm returns live wazero WASM runtime status and a benchmark sample.
+func (a *App) apiOpsWasm(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	var execMs float64
+	engine := "go-fallback"
+	if a.wasm != nil {
+		t0 := time.Now()
+		if resp, err := a.wasm.Calculate(r.Context(), wasmengine.FareRequest{
+			DistanceMeters: 5000, Riders: 1, SurgeMultiplier: 1.2, RideType: "SOLO",
+		}); err == nil {
+			execMs = float64(time.Since(t0).Microseconds()) / 1000.0
+			engine = resp.Engine
+		}
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{
+		"loaded":     a.wasm != nil,
+		"engine":     engine,
+		"runtime":    "wazero (Pure Go WASI, zero CGO)",
+		"size_bytes": a.wasmSizeBytes,
+		"sample_ms":  execMs,
+	})
+}

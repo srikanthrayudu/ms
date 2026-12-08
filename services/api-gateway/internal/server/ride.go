@@ -27,6 +27,61 @@ type rideRequestSignals struct {
 	Pool       bool    `json:"pool"`
 }
 
+// apiListRides returns the authenticated user's ride history via Datastar SSE.
+func (a *App) apiListRides(w http.ResponseWriter, r *http.Request) {
+	user := auth.FromContext(r.Context())
+	resp, err := a.clients.Ride.ListMyRides(r.Context(), &ridev1.ListMyRidesRequest{
+		UserId: user.ID, Role: user.Role, Limit: 25,
+	})
+	sse := datastar.NewSSE(w, r)
+	if err != nil {
+		_ = sse.PatchElements(fmt.Sprintf(`<div id="ride-history-list" class="error">%s</div>`, escapeHTML(err.Error())))
+		return
+	}
+	rides := resp.GetRides()
+	if len(rides) == 0 {
+		_ = sse.PatchElements(`<div id="ride-history-list" class="muted" style="padding:24px 0;text-align:center;">No rides yet. <a href="/dashboard">Book your first ride →</a></div>`)
+		return
+	}
+	rows := ""
+	for _, rd := range rides {
+		kind := "Solo"
+		if rd.GetType() == ridev1.RideType_POOL {
+			kind = "Pool"
+		}
+		rid := rd.GetId()
+		shortID := rid
+		if len(shortID) > 12 {
+			shortID = shortID[:12]
+		}
+		fareStr := "—"
+		if rd.GetFare() > 0 {
+			fareStr = fmt.Sprintf("$%.2f", rd.GetFare())
+		}
+		rows += fmt.Sprintf(`<tr>
+			<td>%s</td>
+			<td><code>%s</code></td>
+			<td><span class="badge">%s · %.1f km</span></td>
+			<td><span class="badge %s">%s</span></td>
+			<td class="money">%s</td>
+			<td><a href="/rides/%s" class="btn ghost sm">View →</a></td>
+		</tr>`,
+			formatUnix(rd.GetRequestedAt()),
+			shortID,
+			kind, rd.GetDistanceMeters()/1000,
+			statusClass(rd.GetStatus().String()), rd.GetStatus().String(),
+			fareStr,
+			rid,
+		)
+	}
+	_ = sse.PatchElements(fmt.Sprintf(`<div id="ride-history-list">
+		<table class="payment-table">
+			<thead><tr><th>Date</th><th>Ride</th><th>Tier</th><th>Status</th><th>Fare</th><th></th></tr></thead>
+			<tbody>%s</tbody>
+		</table>
+	</div>`, rows))
+}
+
 // apiRequestRide creates a ride and redirects to its tracking page.
 func (a *App) apiRequestRide(w http.ResponseWriter, r *http.Request) {
 	user := auth.FromContext(r.Context())
@@ -336,6 +391,61 @@ func (a *App) apiRideCheckin(w http.ResponseWriter, r *http.Request) {
 			"safe", nowStr, contact,
 		))
 	}
+}
+
+// apiRideMessage forwards a passenger message or VoIP call ping to the driver over NATS.
+func (a *App) apiRideMessage(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	user := auth.FromContext(r.Context())
+	rideID := r.PathValue("id")
+	var req struct {
+		Message string `json:"message"`
+		Kind    string `json:"kind"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Message == "" {
+		http.Error(w, `{"error":"message is required"}`, http.StatusBadRequest)
+		return
+	}
+	if req.Kind == "" {
+		req.Kind = "chat"
+	}
+	if a.natsOK() {
+		payload, _ := json.Marshal(map[string]any{
+			"ride_id":   rideID,
+			"sender_id": user.ID,
+			"kind":      req.Kind,
+			"message":   req.Message,
+			"ts":        time.Now().Unix(),
+		})
+		_ = a.nc.Publish("rides."+rideID+".chat", payload)
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"status": "delivered", "ride_id": rideID})
+}
+
+// apiRideRate records the passenger's post-trip star rating and feedback and publishes an event to NATS.
+func (a *App) apiRideRate(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	user := auth.FromContext(r.Context())
+	rideID := r.PathValue("id")
+	var req struct {
+		Stars    int    `json:"stars"`
+		Feedback string `json:"feedback"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&req)
+	if req.Stars < 1 || req.Stars > 5 {
+		req.Stars = 5
+	}
+	a.log.Info("ride rated", "ride_id", rideID, "user_id", user.ID, "stars", req.Stars, "feedback", req.Feedback)
+	if a.natsOK() {
+		ev, _ := json.Marshal(events.RideEvent{
+			Type:      "ride.rated",
+			RideID:    rideID,
+			Status:    fmt.Sprintf("RATED_%d★", req.Stars),
+			Timestamp: events.Now(),
+		})
+		_ = a.nc.Publish(events.RideSubject(rideID, "rated"), ev)
+	}
+	_ = json.NewEncoder(w).Encode(map[string]any{"status": "recorded", "ride_id": rideID, "stars": req.Stars})
 }
 
 // escapeHTML does minimal escaping of error text for safe inclusion in HTML.

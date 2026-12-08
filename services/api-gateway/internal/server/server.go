@@ -32,14 +32,15 @@ const (
 
 // PageData is passed to every page template.
 type PageData struct {
-	Title       string
-	User        *auth.User
-	UserName    string
-	RideID      string
-	DefaultLat  float64
-	DefaultLng  float64
-	Onboarded   bool
-	CartoAPIKey string
+	Title        string
+	User         *auth.User
+	UserName     string
+	RideID       string
+	DefaultLat   float64
+	DefaultLng   float64
+	Onboarded    bool
+	DriverRating float64
+	CartoAPIKey  string
 }
 
 // App is the gateway application.
@@ -94,7 +95,7 @@ func (a *App) loadTemplates() error {
 		"getSSE":  datastar.GetSSE,
 	}
 	base := template.Must(template.New("layout").Funcs(funcs).ParseFS(web.TemplatesFS, "templates/layout.html"))
-	names := []string{"index", "login", "register", "dashboard", "ride", "driver", "payments", "ops"}
+	names := []string{"index", "login", "register", "dashboard", "rides", "ride", "driver", "payments", "ops"}
 	a.pages = make(map[string]*template.Template, len(names))
 	for _, n := range names {
 		clone := template.Must(base.Clone())
@@ -151,6 +152,7 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("GET /login", a.pageLogin)
 	mux.HandleFunc("GET /register", a.pageRegister)
 	mux.HandleFunc("GET /dashboard", a.requireAuth(a.pageDashboard))
+	mux.HandleFunc("GET /rides", a.requireAuth(a.pageRides))
 	mux.HandleFunc("GET /rides/{id}", a.requireAuth(a.pageRide))
 	mux.HandleFunc("GET /driver", a.requireAuth(a.pageDriver))
 	mux.HandleFunc("GET /payments", a.requireAuth(a.pagePayments))
@@ -162,6 +164,7 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("POST /api/logout", a.apiLogout)
 
 	// Ride API
+	mux.HandleFunc("GET /api/rides", a.requireAuthAPI(a.apiListRides))
 	mux.HandleFunc("POST /api/rides", a.requireAuthAPI(a.apiRequestRide))
 	mux.HandleFunc("GET /api/rides/{id}/stream", a.requireAuthAPI(a.apiRideStream))
 	mux.HandleFunc("POST /api/rides/{id}/accept", a.requireAuthAPI(a.apiRideAccept))
@@ -170,6 +173,8 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("POST /api/rides/{id}/complete", a.requireAuthAPI(a.apiRideComplete))
 	mux.HandleFunc("POST /api/rides/{id}/cancel", a.requireAuthAPI(a.apiRideCancel))
 	mux.HandleFunc("POST /api/rides/{id}/checkin", a.requireAuthAPI(a.apiRideCheckin))
+	mux.HandleFunc("POST /api/rides/{id}/message", a.requireAuthAPI(a.apiRideMessage))
+	mux.HandleFunc("POST /api/rides/{id}/rate", a.requireAuthAPI(a.apiRideRate))
 	mux.HandleFunc("POST /api/fare/estimate", a.apiEstimateFare)
 	mux.HandleFunc("GET /api/surge", a.apiGetSurge)
 
@@ -177,10 +182,14 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("POST /api/driver/onboard", a.requireAuthAPI(a.apiDriverOnboard))
 	mux.HandleFunc("POST /api/driver/availability", a.requireAuthAPI(a.apiDriverAvailability))
 	mux.HandleFunc("POST /api/driver/location", a.requireAuthAPI(a.apiDriverLocation))
+	mux.HandleFunc("POST /api/driver/demo-request", a.requireAuthAPI(a.apiDriverDemoRequest))
 	mux.HandleFunc("GET /api/driver/stream", a.requireAuthAPI(a.apiDriverStream))
 
 	// Operations Center API
 	mux.HandleFunc("GET /api/ops/stream", a.apiOpsStream)
+	mux.HandleFunc("POST /api/ops/simulate", a.apiOpsSimulate)
+	mux.HandleFunc("POST /api/ops/stress", a.apiOpsStress)
+	mux.HandleFunc("GET /api/ops/wasm", a.apiOpsWasm)
 
 	// Payment API
 	mux.HandleFunc("GET /api/payments", a.requireAuthAPI(a.apiListPayments))
@@ -188,6 +197,7 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("POST /api/payments/{rideId}/transfer", a.requireAuthAPI(a.apiDemoTransfer))
 
 	// Notification API
+	mux.HandleFunc("GET /api/notifications", a.requireAuthAPI(a.apiListNotifications))
 	mux.HandleFunc("GET /api/notifications/stream", a.requireAuthAPI(a.apiNotificationStream))
 	mux.HandleFunc("POST /api/notifications/read", a.requireAuthAPI(a.apiMarkNotificationsRead))
 

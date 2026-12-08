@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"time"
@@ -23,9 +24,6 @@ func (a *App) apiNotificationStream(w http.ResponseWriter, r *http.Request) {
 		UserId: user.ID, UnreadOnly: true, Limit: 5,
 	}); err == nil {
 		_ = sse.PatchElements(renderNotifBadge(resp.GetUnreadCount()))
-		for _, n := range resp.GetNotifications() {
-			_ = sse.PatchElements(renderNotifToast(n))
-		}
 	}
 
 	// The notification-service hub is not directly accessible from the gateway
@@ -48,14 +46,30 @@ func (a *App) apiNotificationStream(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if resp.GetUnreadCount() != lastCount {
+				prev := lastCount
 				lastCount = resp.GetUnreadCount()
 				_ = sse.PatchElements(renderNotifBadge(lastCount))
-				for _, n := range resp.GetNotifications() {
-					_ = sse.PatchElements(renderNotifToast(n))
+				if prev >= 0 && lastCount > prev && len(resp.GetNotifications()) > 0 {
+					n := resp.GetNotifications()[0]
+					_ = sse.ExecuteScript(fmt.Sprintf("window.showToast && window.showToast(%q, 'info')", n.GetTitle()+": "+n.GetBody()))
 				}
 			}
 		}
 	}
+}
+
+// apiListNotifications returns recent notifications as JSON for the navbar bell drawer.
+func (a *App) apiListNotifications(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "application/json")
+	user := auth.FromContext(r.Context())
+	resp, err := a.clients.Notification.GetNotifications(r.Context(), &notificationv1.GetNotificationsRequest{
+		UserId: user.ID, UnreadOnly: false, Limit: 10,
+	})
+	if err != nil {
+		_ = json.NewEncoder(w).Encode(map[string]any{"notifications": []any{}, "unread_count": 0})
+		return
+	}
+	_ = json.NewEncoder(w).Encode(resp)
 }
 
 // apiMarkNotificationsRead marks all (or specific) notifications as read.

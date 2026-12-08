@@ -7,10 +7,21 @@
       </h2>
       <p class="muted mt-4">Real-time distributed fleet tracking, spatial surge demand heatmaps, and live NATS dispatch stream.</p>
     </div>
-    <div style="display:flex;gap:10px;align-items:center;">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+      <button class="btn sm primary" onclick="simulateOpsFleet(this)" style="box-shadow:var(--glow-p);">
+        🤖 Simulate Live Fleet
+      </button>
+      <button class="btn sm ghost" onclick="runWasmStress(this)" style="border-color:var(--border2);">
+        ⚡ Stress Test (50 WASM)
+      </button>
+      <button class="btn sm ghost" onclick="checkWasmStatus()" style="border-color:var(--border2);">
+        🧩 WASM Info
+      </button>
       <button class="btn sm ghost" onclick="toggleSurgeHeatmap()" id="btn-toggle-surge" style="border-color:var(--border2);color:var(--purple-l);">
         🔥 Toggle Surge Heatmap
       </button>
+      <a class="btn sm ghost" href="http://localhost:3000" target="_blank" rel="noopener">📊 Grafana</a>
+      <a class="btn sm ghost" href="http://localhost:16686" target="_blank" rel="noopener">🔍 Jaeger</a>
       <span class="live-indicator">LIVE NATS STREAM</span>
     </div>
   </div>
@@ -190,6 +201,47 @@
     fetchSurge();
     var btn = document.getElementById('btn-toggle-surge');
     if (btn) btn.style.opacity = surgeVisible ? '1' : '0.5';
+  };
+
+  window.simulateOpsFleet = function(btn) {
+    if (btn) { btn.disabled = true; btn.textContent = '🤖 Simulating…'; }
+    fetch('/api/ops/simulate', { method: 'POST' })
+      .then(function(r) { return r.json(); })
+      .then(function() {
+        if (window.showToast) window.showToast('Streaming 5 simulated vehicles + NATS dispatch events!', 'success');
+      })
+      .catch(function(){})
+      .finally(function() {
+        setTimeout(function() {
+          if (btn) { btn.disabled = false; btn.textContent = '🤖 Simulate Live Fleet'; }
+        }, 7000);
+      });
+  };
+
+  window.runWasmStress = function(btn) {
+    if (btn) { btn.disabled = true; btn.textContent = '⚡ Running…'; }
+    fetch('/api/ops/stress', { method: 'POST' })
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        if (window.showToast) {
+          window.showToast('⚡ ' + d.runs + ' WASM calls in ' + Number(d.total_ms).toFixed(2) + ' ms (avg ' + Number(d.avg_ms).toFixed(3) + ' ms)', 'success');
+        }
+      })
+      .catch(function(){})
+      .finally(function() {
+        if (btn) { btn.disabled = false; btn.textContent = '⚡ Stress Test (50 WASM)'; }
+      });
+  };
+
+  window.checkWasmStatus = function() {
+    fetch('/api/ops/wasm')
+      .then(function(r) { return r.json(); })
+      .then(function(d) {
+        var mb = (Number(d.size_bytes || 0) / (1024 * 1024)).toFixed(2);
+        if (window.showToast) {
+          window.showToast('🧩 ' + d.engine + ' · ' + mb + ' MB · ' + Number(d.sample_ms).toFixed(2) + ' ms', 'info');
+        }
+      }).catch(function(){});
   };
 
   fetchSurge();

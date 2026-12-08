@@ -7,6 +7,7 @@ WORKDIR /app
 COPY proto/ ./proto/
 COPY shared/ ./shared/
 COPY services/api-gateway/ ./services/api-gateway/
+COPY wasm/fare-engine/fare-engine.wasm ./wasm/fare-engine/fare-engine.wasm
 
 # Initialize workspace for only the required modules
 RUN go work init ./proto ./shared ./services/api-gateway
@@ -21,6 +22,7 @@ FROM gcr.io/distroless/static:nonroot
 WORKDIR /app
 
 COPY --from=builder /bin/api-gateway /app/api-gateway
+COPY --from=builder /app/wasm/fare-engine/fare-engine.wasm /app/wasm/fare-engine.wasm
 
 USER nonroot:nonroot
 

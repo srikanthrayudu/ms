@@ -122,9 +122,13 @@ body {
 
 /* ─── Main layout ─────────────────────────────────────────── */
 main {
-  max-width: 900px;
+  width: 100%;
+  max-width: 100%;
   margin: 0 auto;
-  padding: 36px 24px 60px;
+  padding: 24px 32px 48px;
+}
+@media (max-width: 768px) {
+  main { padding: 18px 14px 36px; }
 }
 h1 { font-size: clamp(2rem, 5vw, 3.5rem); font-weight: 900; letter-spacing: -.04em; line-height: 1.1; }
 h2 { font-size: 1.5rem; font-weight: 700; letter-spacing: -.03em; }
@@ -298,7 +302,7 @@ input::placeholder { color: var(--muted2); }
 
 /* ─── Map ─────────────────────────────────────────────────── */
 .map-wrap { position: relative; border-radius: var(--radius); overflow: hidden; margin-bottom: 20px; }
-.map { height: 360px; width: 100%; z-index: 1; }
+.map { height: 52vh; min-height: 400px; width: 100%; z-index: 1; }
 .map-instructions {
   position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
   background: rgba(13,10,26,.88);

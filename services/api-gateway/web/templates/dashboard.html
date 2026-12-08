@@ -24,14 +24,26 @@
     <div class="address-row" style="margin-bottom:0;">
       <div class="address-field">
         <span class="addr-dot pickup"></span>
-        <input id="addr-pickup" placeholder="Pickup location (tap map or choose below)" autocomplete="off">
+        <input id="addr-pickup" list="nyc-places" placeholder="Pickup location (type landmark or tap map)" autocomplete="off">
         <button type="button" onclick="useCurrentLocation()" title="Use city center / current location" style="background:none;border:none;color:var(--green);cursor:pointer;font-size:14px;padding:2px 6px;">📍</button>
       </div>
       <div class="address-connector"></div>
       <div class="address-field">
         <span class="addr-dot dropoff"></span>
-        <input id="addr-dropoff" placeholder="Destination (tap map or choose below)" autocomplete="off">
+        <input id="addr-dropoff" list="nyc-places" placeholder="Destination (type landmark or tap map)" autocomplete="off">
       </div>
+      <datalist id="nyc-places">
+        <option value="City Center (Lower Manhattan)"></option>
+        <option value="Times Square (Midtown)"></option>
+        <option value="Central Park (Uptown)"></option>
+        <option value="Wall Street (Financial)"></option>
+        <option value="Brooklyn DUMBO Tech"></option>
+        <option value="Penn Station"></option>
+        <option value="JFK Airport Terminal 4"></option>
+        <option value="SoHo Broadway"></option>
+        <option value="Grand Central Terminal"></option>
+        <option value="Union Square"></option>
+      </datalist>
     </div>
     <button type="button" class="btn-swap" onclick="swapLocations()" title="Swap pickup and destination" aria-label="Swap locations">
       ⇅
@@ -265,7 +277,7 @@
     <span class="safety-badge privacy">🔒 End-to-End Encrypted</span>
   </div>
 
-  <button class="btn primary lg w-full" id="request-btn" data-on:click="@post('/api/rides')" onclick="if(window.playChime)window.playChime('request')" style="font-size:16px;box-shadow:var(--glow-p);">
+  <button class="btn primary lg w-full" id="request-btn" data-on:click="@post('/api/rides')" onclick="if(!parseFloat(document.querySelector('[data-bind=pickupLat]').value)||!parseFloat(document.querySelector('[data-bind=dropoffLat]').value)){event.preventDefault();event.stopPropagation();document.getElementById('form-error').innerHTML='<div class=\'error\'>Please select both pickup and destination on the map first.</div>';return false;}if(window.playChime)window.playChime('request')" style="font-size:16px;box-shadow:var(--glow-p);">
     Confirm &amp; Request <span id="btn-ride-type">SwiftGo</span> →
   </button>
   <div id="form-error"></div>
@@ -521,6 +533,46 @@
     var open = body.classList.toggle('open');
     chev.textContent = open ? '▲' : '▼';
   };
+
+  (function wireAddressInputs() {
+    var places = {
+      'city center (lower manhattan)': [40.7128, -74.0060],
+      'times square (midtown)':        [40.7580, -73.9855],
+      'central park (uptown)':         [40.7829, -73.9654],
+      'wall street (financial)':       [40.7068, -74.0090],
+      'brooklyn dumbo tech':           [40.7033, -73.9881],
+      'penn station':                  [40.7505, -73.9935],
+      'jfk airport terminal 4':        [40.6413, -73.7781],
+      'soho broadway':                 [40.7233, -74.0030],
+      'grand central terminal':        [40.7527, -73.9772],
+      'union square':                  [40.7359, -73.9911]
+    };
+    function resolvePlace(val) {
+      var q = (val || '').trim().toLowerCase();
+      if (!q) return null;
+      if (places[q]) return { name: val.trim(), coords: places[q] };
+      for (var k in places) {
+        if (k.indexOf(q) !== -1) return { name: k, coords: places[k] };
+      }
+      return null;
+    }
+    var pIn = document.getElementById('addr-pickup');
+    var dIn = document.getElementById('addr-dropoff');
+    if (pIn) pIn.addEventListener('change', function() {
+      var hit = resolvePlace(this.value);
+      if (!hit) return;
+      var ll = hit.coords;
+      if (mPick) { mPick.setLatLng(ll); if (mPick.setLabel) mPick.setLabel(hit.name); }
+      else mPick = UberMap.createPickupMarker(ll, hit.name).addTo(map);
+      setSig('pickupLat', ll[0].toFixed(6));
+      setSig('pickupLng', ll[1].toFixed(6));
+      if (mDrop) drawRoute(); else map.setView(ll, 14);
+    });
+    if (dIn) dIn.addEventListener('change', function() {
+      var hit = resolvePlace(this.value);
+      if (hit) applyPreset(hit.name, hit.coords[0], hit.coords[1]);
+    });
+  })();
 
   window.applyPromo = function() {
     var code = document.getElementById('promo-input').value.trim();

@@ -64,6 +64,7 @@ func renderPaymentList(resp *paymentv1.ListPaymentsResponse) string {
 			<td><code>%s</code> <span class="muted" style="font-size:11px;">Visa •••• 4242 → Driver</span></td>
 			<td class="money">$%.2f</td>
 			<td><span class="chip %s">%s</span></td>
+			<td><button type="button" class="btn ghost sm" onclick="openReceiptModal('%s','%s','%s','%.2f','%s')">🧾 Receipt</button></td>
 		</tr>`,
 			formatUnix(p.GetCreatedAt()),
 			rid,
@@ -71,6 +72,7 @@ func renderPaymentList(resp *paymentv1.ListPaymentsResponse) string {
 			p.GetAmount(),
 			paymentStatusChip(p.GetStatus()),
 			paymentStatusLabel(p.GetStatus()),
+			p.GetId(), p.GetRideId(), formatUnix(p.GetCreatedAt()), p.GetAmount(), paymentStatusLabel(p.GetStatus()),
 		)
 	}
 	return fmt.Sprintf(`<div id="payment-list">
@@ -82,7 +84,7 @@ func renderPaymentList(resp *paymentv1.ListPaymentsResponse) string {
 			</div>
 		</div>
 		<table class="payment-table">
-			<thead><tr><th>Date</th><th>Ride</th><th>Transfer</th><th>Amount</th><th>Status</th></tr></thead>
+			<thead><tr><th>Date</th><th>Ride</th><th>Transfer</th><th>Amount</th><th>Status</th><th></th></tr></thead>
 			<tbody>%s</tbody>
 		</table>
 	</div>`, resp.GetTotal(), rows)

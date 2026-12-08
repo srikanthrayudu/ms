@@ -48,13 +48,18 @@
       <h2>Driver Dashboard</h2>
       <p class="muted mt-4">{{if .UserName}}Welcome, {{.UserName}}.{{else}}Welcome back.{{end}} Toggle online to start accepting rides.</p>
     </div>
-    <div class="online-toggle">
-      <div class="online-ring" id="online-ring"></div>
-      <label class="toggle-track">
-        <input type="checkbox" data-bind="online" data-on:change="@post('/api/driver/availability')">
-        <span class="toggle-thumb"></span>
-      </label>
-      <span class="online-label" id="online-label">Offline</span>
+    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <button class="btn ghost sm" type="button" data-on:click="@post('/api/driver/demo-request')" title="Spawn a demo passenger request nearby">
+        📍 Demo Passenger
+      </button>
+      <div class="online-toggle">
+        <div class="online-ring" id="online-ring"></div>
+        <label class="toggle-track">
+          <input type="checkbox" data-bind="online" data-on:change="@post('/api/driver/availability')">
+          <span class="toggle-thumb"></span>
+        </label>
+        <span class="online-label" id="online-label">Offline</span>
+      </div>
     </div>
   </div>
 
@@ -62,7 +67,7 @@
   <div class="driver-earnings-row">
     <sw-trip-stat data-id="earnings" label="Today's earnings" value="$0.00" sub="updated live" accent="green"></sw-trip-stat>
     <sw-trip-stat data-id="trips"    label="Trips today"      value="0"     sub="completed"   accent="purple"></sw-trip-stat>
-    <sw-trip-stat data-id="rating"   label="Rating"           value="★ 4.9" sub="142 ratings" accent="amber"></sw-trip-stat>
+    <sw-trip-stat data-id="rating"   label="Rating"           value="★ {{printf "%.1f" .DriverRating}}" sub="verified driver" accent="amber"></sw-trip-stat>
   </div>
 
   <!-- Safety badges -->
@@ -101,13 +106,58 @@
   var mapWrap = document.querySelector('.map-wrap');
   var map = UberMap.init('map', DEF, 14);
   UberMap.add3DControl(map, mapWrap);
+  setTimeout(function() { map.invalidateSize(); }, 250);
 
-  var mDriver = null, mPick = null, mDrop = null;
+  var mDriver = null, mPick = null, mDrop = null, routeLine = null;
+  var offerMarkers = [];
   var walkTimer = null, cur = null, target = null;
   var tripsToday = 0, earningsToday = 0;
+
+  window.initDriverStats = function(totalEarnings, tripCount) {
+    earningsToday = Number(totalEarnings) || 0;
+    tripsToday = Number(tripCount) || 0;
+    var erStat = document.querySelector('sw-trip-stat[data-id="earnings"]');
+    if (erStat) erStat.setAttribute('value', '$' + earningsToday.toFixed(2));
+    var trStat = document.querySelector('sw-trip-stat[data-id="trips"]');
+    if (trStat) trStat.setAttribute('value', String(tripsToday));
+  };
   var hint  = document.getElementById('driver-map-hint');
   var label = document.getElementById('online-label');
   var ring  = document.getElementById('online-ring');
+
+  map.on('click', function(e) {
+    if (target) return;
+    cur = { lat: e.latlng.lat, lng: e.latlng.lng };
+    setDriverMarker(cur.lat, cur.lng);
+    postLoc();
+  });
+
+  window.acceptOfferFromMap = function(rideId) {
+    var btn = document.querySelector('#ride-offers button[data-on\\:click*="' + rideId + '"]');
+    if (btn) {
+      btn.click();
+      return;
+    }
+    fetch('/api/rides/' + rideId + '/accept', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      .then(function() { window.location.reload(); })
+      .catch(function(){});
+  };
+
+  window.showOpenOffersOnMap = function(offers) {
+    offerMarkers.forEach(function(m) { map.removeLayer(m); });
+    offerMarkers = [];
+    if (!offers || !offers.length) return;
+    offers.forEach(function(o) {
+      var m = UberMap.createPickupMarker([o.pickupLat, o.pickupLng], o.kind + ' · ' + o.distKm.toFixed(1) + ' km').addTo(map);
+      m.bindPopup(
+        '<div style="min-width:160px;font-family:inherit;">' +
+        '<strong>' + o.kind + ' Request (' + o.distKm.toFixed(1) + ' km)</strong><br>' +
+        '<button class="btn success sm" style="margin-top:8px;width:100%;" onclick="window.acceptOfferFromMap(\'' + o.id + '\')">Accept &amp; Drive ✓</button>' +
+        '</div>'
+      );
+      offerMarkers.push(m);
+    });
+  };
 
   window.setDriverMarker = function (lat, lng) {
     var ll = [lat, lng];
@@ -181,12 +231,16 @@
     if (ins) ins.textContent = 'Heading to passenger pickup…';
 
     if (!cur) cur = { lat: DEF[0], lng: DEF[1] };
+    setDriverMarker(cur.lat, cur.lng);
     if (!mPick) mPick = UberMap.createPickupMarker([plat, plng], 'PASSENGER PICKUP').addTo(map);
     else mPick.setLatLng([plat, plng]);
     if (!mDrop) mDrop = UberMap.createDropoffMarker([dlat, dlng], 'DESTINATION').addTo(map);
     else mDrop.setLatLng([dlat, dlng]);
+    var pts = [[cur.lat, cur.lng], [plat, plng], [dlat, dlng]];
+    if (routeLine) routeLine.setLatLngs(pts);
+    else routeLine = UberMap.createRoute(map, pts);
     target = { lat: plat, lng: plng };
-    map.fitBounds([[plat, plng], [dlat, dlng], [cur.lat, cur.lng]], { padding: [64, 64] });
+    map.fitBounds(pts, { padding: [64, 64] });
     hint.textContent = 'Heading to pickup 🟢';
     startDrivingLoop();
   };
@@ -215,6 +269,7 @@
       if (trStat) trStat.setAttribute('value', String(tripsToday));
       if (mPick) { map.removeLayer(mPick); mPick = null; }
       if (mDrop) { map.removeLayer(mDrop); mDrop = null; }
+      if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
       target = null;
       if (window.playChime) window.playChime('arrived');
       if (window.showToast) window.showToast('Trip completed! $' + (fare || '0.00') + ' credited to your account.', 'success');
@@ -224,6 +279,7 @@
       hint.textContent = 'Trip cancelled — go online for the next';
       if (mPick) { map.removeLayer(mPick); mPick = null; }
       if (mDrop) { map.removeLayer(mDrop); mDrop = null; }
+      if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
       target = null;
       if (window.showToast) window.showToast('Trip was cancelled by passenger.', 'warning');
     }
