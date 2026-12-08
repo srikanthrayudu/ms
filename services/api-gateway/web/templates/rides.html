@@ -1,0 +1,17 @@
+{{define "content"}}
+<div>
+  <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:20px;">
+    <div>
+      <h2>Your Ride History</h2>
+      <p class="muted mt-4">Track active trips or inspect completed solo &amp; pool journeys.</p>
+    </div>
+    <a href="/dashboard" class="btn primary sm">+ Book New Ride</a>
+  </div>
+
+  <div class="card" data-init="@get('/api/rides')">
+    <div id="ride-history-list" class="muted shimmer" style="height:100px;border-radius:8px;display:flex;align-items:center;justify-content:center;">
+      Loading your rides…
+    </div>
+  </div>
+</div>
+{{end}}
