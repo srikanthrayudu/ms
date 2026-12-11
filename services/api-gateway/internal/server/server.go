@@ -201,7 +201,7 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("GET /api/notifications/stream", a.requireAuthAPI(a.apiNotificationStream))
 	mux.HandleFunc("POST /api/notifications/read", a.requireAuthAPI(a.apiMarkNotificationsRead))
 
-	return a.limiter.Middleware(a.userMW(mux))
+	return telemetry.HTTPHandler(a.limiter.Middleware(a.userMW(mux)))
 }
 
 // userMW loads the user from the JWT cookie on every request.

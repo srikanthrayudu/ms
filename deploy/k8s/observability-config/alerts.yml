@@ -1,0 +1,26 @@
+groups:
+  - name: rideshare
+    rules:
+      - alert: ScrapeTargetDown
+        expr: up == 0
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: '{{ $labels.job }} scrape failed for {{ $labels.instance }}'
+      - alert: GatewayHighErrorRate
+        expr: |
+          sum(rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
+          / sum(rate(http_server_request_duration_seconds_count[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'More than 5% of gateway requests returned HTTP 5xx'
+      - alert: PrometheusRemoteWriteBacklog
+        expr: prometheus_remote_storage_samples_pending > 10000
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: 'Prometheus has more than 10,000 samples waiting for remote write'

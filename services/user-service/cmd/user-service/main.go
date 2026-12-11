@@ -29,7 +29,7 @@ func main() {
 	cfg := config.Load()
 	logger := log.New("user-service", cfg.LogLevel)
 
-	telemetry.Init("user-service")
+	defer telemetry.Init("user-service")()
 	telemetry.StartMetricsServer(cfg.MetricsAddr)
 
 	if err := cfg.Validate(); err != nil {

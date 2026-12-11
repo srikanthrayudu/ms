@@ -363,7 +363,7 @@ func (a *App) apiRideCheckin(w http.ResponseWriter, r *http.Request) {
 		contact = "Safety Operations"
 	}
 
-	a.log.Info("ride safety check-in", "ride_id", rideID, "user_id", user.ID, "action", action, "contact", contact)
+	a.log.InfoContext(r.Context(), "ride safety check-in", "ride_id", rideID, "user_id", user.ID, "action", action)
 
 	sse := datastar.NewSSE(w, r)
 
@@ -435,7 +435,7 @@ func (a *App) apiRideRate(w http.ResponseWriter, r *http.Request) {
 	if req.Stars < 1 || req.Stars > 5 {
 		req.Stars = 5
 	}
-	a.log.Info("ride rated", "ride_id", rideID, "user_id", user.ID, "stars", req.Stars, "feedback", req.Feedback)
+	a.log.InfoContext(r.Context(), "ride rated", "ride_id", rideID, "user_id", user.ID, "stars", req.Stars)
 	if a.natsOK() {
 		ev, _ := json.Marshal(events.RideEvent{
 			Type:      "ride.rated",

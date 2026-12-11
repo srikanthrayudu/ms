@@ -28,6 +28,10 @@ spec:
             - name: grpc
               containerPort: 50052
           env:
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://otel-collector:4318
+            - name: LOG_FORMAT
+              value: json
             - name: GRPC_ADDR
               value: ":50052"
             - name: DB_PATH
@@ -76,3 +80,6 @@ spec:
     - name: grpc
       port: 50052
       targetPort: 50052
+    - name: metrics
+      port: 9091
+      targetPort: 9091

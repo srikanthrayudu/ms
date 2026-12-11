@@ -1,0 +1,41 @@
+data_dir: /var/lib/vector
+sources:
+  containers:
+    type: docker_logs
+    include_containers: [rideshare-]
+    exclude_containers: [rideshare-vector]
+  internal_metrics:
+    type: internal_metrics
+transforms:
+  normalize:
+    type: remap
+    inputs: [containers]
+    source: |
+      .service = replace(string!(.container_name), r'^/?rideshare-', "")
+      .environment = "compose"
+      parsed, err = parse_json(.message)
+      if err == null && is_object(parsed) && exists(parsed.msg) {
+        .message = parsed.msg
+        .level = parsed.level
+        .trace_id = parsed.trace_id
+        .span_id = parsed.span_id
+        .attributes = parsed
+      }
+      del(.label)
+sinks:
+  logs:
+    type: elasticsearch
+    inputs: [normalize]
+    endpoints: [http://victorialogs:9428/insert/elasticsearch/]
+    api_version: v8
+    compression: gzip
+    healthcheck:
+      enabled: false
+    query:
+      _msg_field: message
+      _time_field: timestamp
+      _stream_fields: environment,service
+  metrics:
+    type: prometheus_exporter
+    inputs: [internal_metrics]
+    address: 0.0.0.0:9598

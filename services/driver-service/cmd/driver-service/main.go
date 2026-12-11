@@ -17,10 +17,10 @@ import (
 	"google.golang.org/grpc/health/grpc_health_v1"
 	_ "modernc.org/sqlite"
 
-	driverv1 "ms/proto/gen/driver/v1"
 	"ms/driver-service/internal/config"
 	"ms/driver-service/internal/service"
 	"ms/driver-service/internal/store"
+	driverv1 "ms/proto/gen/driver/v1"
 	"ms/shared/log"
 	"ms/shared/telemetry"
 )
@@ -29,7 +29,7 @@ func main() {
 	cfg := config.Load()
 	logger := log.New("driver-service", cfg.LogLevel)
 
-	telemetry.Init("driver-service")
+	defer telemetry.Init("driver-service")()
 	telemetry.StartMetricsServer(cfg.MetricsAddr)
 
 	db, err := openDB(cfg.DBPath)

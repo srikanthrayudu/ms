@@ -1,0 +1,44 @@
+data_dir: /var/lib/vector
+sources:
+  pods:
+    type: kubernetes_logs
+    extra_field_selector: metadata.namespace=rideshare
+    extra_label_selector: "app.kubernetes.io/name!=vector"
+  internal_metrics:
+    type: internal_metrics
+transforms:
+  normalize:
+    type: remap
+    inputs: [pods]
+    source: |
+      .service = to_string(.kubernetes.pod_labels."app.kubernetes.io/name") ?? ""
+      if .service == "" { .service = .kubernetes.container_name }
+      .environment = "kubernetes"
+      parsed, err = parse_json(.message)
+      if err == null && is_object(parsed) && exists(parsed.msg) {
+        .message = parsed.msg
+        .level = parsed.level
+        .trace_id = parsed.trace_id
+        .span_id = parsed.span_id
+        .attributes = parsed
+      }
+      del(.kubernetes.pod_labels)
+      del(.kubernetes.namespace_labels)
+      del(.kubernetes.node_labels)
+sinks:
+  logs:
+    type: elasticsearch
+    inputs: [normalize]
+    endpoints: [http://victorialogs:9428/insert/elasticsearch/]
+    api_version: v8
+    compression: gzip
+    healthcheck:
+      enabled: false
+    query:
+      _msg_field: message
+      _time_field: timestamp
+      _stream_fields: environment,service
+  metrics:
+    type: prometheus_exporter
+    inputs: [internal_metrics]
+    address: 0.0.0.0:9598

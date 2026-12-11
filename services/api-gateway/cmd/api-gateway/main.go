@@ -16,11 +16,13 @@ import (
 	"ms/api-gateway/internal/config"
 	"ms/api-gateway/internal/server"
 	mslog "ms/shared/log"
+	"ms/shared/telemetry"
 )
 
 func main() {
 	cfg := config.Load()
 	logger := mslog.New("api-gateway", cfg.LogLevel)
+	defer telemetry.Init("api-gateway")()
 
 	if err := cfg.Validate(); err != nil {
 		logger.Error("invalid configuration", "err", err)

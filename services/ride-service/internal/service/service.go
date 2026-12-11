@@ -16,14 +16,15 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	driverv1   "ms/proto/gen/driver/v1"
+	driverv1 "ms/proto/gen/driver/v1"
 	locationv1 "ms/proto/gen/location/v1"
-	ridev1     "ms/proto/gen/ride/v1"
+	ridev1 "ms/proto/gen/ride/v1"
+	"ms/ride-service/internal/store"
 	"ms/shared/events"
 	"ms/shared/geo"
 	"ms/shared/resilience"
+	"ms/shared/telemetry"
 	"ms/shared/wasmengine"
-	"ms/ride-service/internal/store"
 )
 
 const (
@@ -107,7 +108,7 @@ func (s *Server) calcSoloFare(ctx context.Context, distanceMeters, surge float64
 		if err == nil {
 			return resp.TotalFare
 		}
-		s.log.Warn("wasm calculate failed — fallback to Go pricing", "err", err)
+		s.log.WarnContext(ctx, "wasm calculate failed — fallback to Go pricing", "err", err)
 	}
 	return geo.SoloFareWithSurge(distanceMeters, surge)
 }
@@ -125,7 +126,7 @@ func (s *Server) calcPoolFare(ctx context.Context, distanceMeters float64, rider
 		if err == nil {
 			return resp.PerRider
 		}
-		s.log.Warn("wasm calculate failed — fallback to Go pricing", "err", err)
+		s.log.WarnContext(ctx, "wasm calculate failed — fallback to Go pricing", "err", err)
 	}
 	return geo.PoolFareWithSurge(distanceMeters, riders, surge)
 }
@@ -159,7 +160,7 @@ func (s *Server) RequestRide(ctx context.Context, req *ridev1.RequestRideRequest
 	if rideType == store.RideTypePool {
 		joined, ride, err := s.tryJoinPool(ctx, req, distance)
 		if err != nil {
-			s.log.Warn("pool join attempt failed", "err", err)
+			s.log.WarnContext(ctx, "pool join attempt failed", "err", err)
 		}
 		if joined && ride != nil {
 			return ride, nil
@@ -185,7 +186,7 @@ func (s *Server) RequestRide(ctx context.Context, req *ridev1.RequestRideRequest
 		SurgeMultiplier: surgeMult,
 	}
 	if err := s.repo.Create(ctx, r); err != nil {
-		s.log.Error("create ride", "err", err)
+		s.log.ErrorContext(ctx, "create ride", "err", err)
 		return nil, status.Error(codes.Internal, "failed to create ride")
 	}
 
@@ -204,11 +205,11 @@ func (s *Server) RequestRide(ctx context.Context, req *ridev1.RequestRideRequest
 		})
 	}
 
-	s.log.Info("ride created", "id", r.ID, "type", rideType, "passenger", r.PassengerID)
+	s.log.InfoContext(ctx, "ride created", "id", r.ID, "type", rideType, "passenger", r.PassengerID)
 
 	// The ride stays REQUESTED and is broadcast to online drivers, who accept
 	// it explicitly via AcceptRide (first accept wins).
-	s.publishEvent(r, ridev1.RideStatus_REQUESTED)
+	s.publishEvent(ctx, r, ridev1.RideStatus_REQUESTED)
 	return s.rideWithRiders(ctx, r), nil
 }
 
@@ -252,8 +253,8 @@ func (s *Server) AcceptRide(ctx context.Context, req *ridev1.AcceptRideRequest) 
 	}
 	r.DriverID = driverID
 	r.Status = int(ridev1.RideStatus_MATCHED)
-	s.log.Info("ride accepted", "ride_id", r.ID, "driver", driverID, "type", r.RideType)
-	s.publishEvent(r, ridev1.RideStatus_MATCHED)
+	s.log.InfoContext(ctx, "ride accepted", "ride_id", r.ID, "driver", driverID, "type", r.RideType)
+	s.publishEvent(ctx, r, ridev1.RideStatus_MATCHED)
 	return s.rideWithRiders(ctx, r), nil
 }
 
@@ -332,8 +333,8 @@ func (s *Server) tryJoinPool(ctx context.Context, req *ridev1.RequestRideRequest
 		return false, nil, err
 	}
 
-	s.log.Info("passenger joined pool", "ride_id", r.ID, "passenger", req.GetPassengerId(), "rider_count", r.RiderCount)
-	s.publishPoolJoined(r, req.GetPassengerId())
+	s.log.InfoContext(ctx, "passenger joined pool", "ride_id", r.ID, "passenger", req.GetPassengerId(), "rider_count", r.RiderCount)
+	s.publishPoolJoined(ctx, r, req.GetPassengerId())
 	return true, s.rideWithRiders(ctx, r), nil
 }
 
@@ -397,7 +398,7 @@ func (s *Server) UpdateRideStatus(ctx context.Context, req *ridev1.UpdateRideSta
 		}
 		return nil, status.Error(codes.Internal, "failed to update ride")
 	}
-	s.publishEvent(r, st)
+	s.publishEvent(ctx, r, st)
 	return s.rideWithRiders(ctx, r), nil
 }
 
@@ -410,7 +411,7 @@ func (s *Server) updateRiderStatus(ctx context.Context, r *store.Ride, passenger
 		}
 		return nil, status.Error(codes.Internal, "failed to update rider")
 	}
-	s.log.Info("rider status updated", "ride_id", r.ID, "passenger", passengerID, "status", newSt)
+	s.log.InfoContext(ctx, "rider status updated", "ride_id", r.ID, "passenger", passengerID, "status", newSt)
 	return s.rideWithRiders(ctx, r), nil
 }
 
@@ -459,16 +460,16 @@ func toProtoRide(r *store.Ride) *ridev1.Ride {
 		rt = ridev1.RideType_POOL
 	}
 	return &ridev1.Ride{
-		Id:             r.ID,
-		PassengerId:    r.PassengerID,
-		DriverId:       r.DriverID,
-		Pickup:         &ridev1.GeoPoint{Latitude: r.PickupLat, Longitude: r.PickupLng, Address: r.PickupAddr},
-		Dropoff:        &ridev1.GeoPoint{Latitude: r.DropoffLat, Longitude: r.DropoffLng, Address: r.DropoffAddr},
-		Status:         ridev1.RideStatus(r.Status),
-		Fare:           r.Fare,
-		DistanceMeters: r.DistanceMeters,
-		RequestedAt:    r.RequestedAt,
-		CompletedAt:    r.CompletedAt,
+		Id:              r.ID,
+		PassengerId:     r.PassengerID,
+		DriverId:        r.DriverID,
+		Pickup:          &ridev1.GeoPoint{Latitude: r.PickupLat, Longitude: r.PickupLng, Address: r.PickupAddr},
+		Dropoff:         &ridev1.GeoPoint{Latitude: r.DropoffLat, Longitude: r.DropoffLng, Address: r.DropoffAddr},
+		Status:          ridev1.RideStatus(r.Status),
+		Fare:            r.Fare,
+		DistanceMeters:  r.DistanceMeters,
+		RequestedAt:     r.RequestedAt,
+		CompletedAt:     r.CompletedAt,
 		Type:            rt,
 		MaxRiders:       int32(r.MaxRiders),
 		RiderCount:      int32(r.RiderCount),
@@ -514,7 +515,7 @@ func eventMeta(st ridev1.RideStatus) (evType, statusName string, ok bool) {
 	}
 }
 
-func (s *Server) publishEvent(r *store.Ride, st ridev1.RideStatus) {
+func (s *Server) publishEvent(ctx context.Context, r *store.Ride, st ridev1.RideStatus) {
 	if s.nc == nil {
 		return
 	}
@@ -541,11 +542,11 @@ func (s *Server) publishEvent(r *store.Ride, st ridev1.RideStatus) {
 		ev.PassengerID = r.PassengerID
 	}
 	data, _ := json.Marshal(ev)
-	_ = s.nc.Publish(events.RideSubject(r.ID, evType), data)
+	_ = telemetry.PublishEvent(ctx, s.nc, events.RideSubject(r.ID, evType), "ride."+evType, data)
 }
 
 // publishPoolJoined notifies on NATS that a new rider joined an existing pool trip.
-func (s *Server) publishPoolJoined(r *store.Ride, newPassengerID string) {
+func (s *Server) publishPoolJoined(ctx context.Context, r *store.Ride, newPassengerID string) {
 	if s.nc == nil {
 		return
 	}
@@ -559,5 +560,5 @@ func (s *Server) publishPoolJoined(r *store.Ride, newPassengerID string) {
 		Timestamp:   events.Now(),
 	}
 	data, _ := json.Marshal(ev)
-	_ = s.nc.Publish(events.RideSubject(r.ID, "pool_joined"), data)
+	_ = telemetry.PublishEvent(ctx, s.nc, events.RideSubject(r.ID, "pool_joined"), "ride.pool_joined", data)
 }

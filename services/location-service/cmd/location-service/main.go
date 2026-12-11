@@ -11,17 +11,17 @@ import (
 	"syscall"
 	"time"
 
-	_ "github.com/tursodatabase/libsql-client-go/libsql"
 	"github.com/nats-io/nats.go"
+	_ "github.com/tursodatabase/libsql-client-go/libsql"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/health"
 	"google.golang.org/grpc/health/grpc_health_v1"
 	_ "modernc.org/sqlite"
 
-	locationv1 "ms/proto/gen/location/v1"
 	"ms/location-service/internal/config"
 	"ms/location-service/internal/service"
 	"ms/location-service/internal/store"
+	locationv1 "ms/proto/gen/location/v1"
 	"ms/shared/log"
 	"ms/shared/telemetry"
 )
@@ -30,7 +30,7 @@ func main() {
 	cfg := config.Load()
 	logger := log.New("location-service", cfg.LogLevel)
 
-	telemetry.Init("location-service")
+	defer telemetry.Init("location-service")()
 	telemetry.StartMetricsServer(cfg.MetricsAddr)
 
 	db, err := openDB(cfg.DBPath)

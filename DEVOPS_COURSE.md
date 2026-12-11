@@ -162,7 +162,7 @@ An industry-grade, hands-on curriculum and reference laboratory based on the hig
   * Distributed tracing via **Jaeger** (`:16686`): every HTTP request to the gateway propagates an OTel span context through gRPC metadata across `ride-service`, `location-service`, and `payment-service`.
   * Metrics collection via **Prometheus** (`:9090`): scrapes custom gRPC metrics (`grpc_server_handled_total`, `grpc_server_handling_seconds`) and custom business metrics.
   * Real-time **Operations Command Center** (`/ops`): Live WebSocket/SSE telemetry feed with dynamic hexagonal surge heatmaps.
-  * Pre-provisioned **Grafana** dashboard in [deploy/observability/grafana/](file:///home/user/Projects/ms/deploy/observability/grafana/).
+  * Pre-provisioned **Grafana** dashboard in [deploy/k8s/observability-config/grafana/](file:///home/user/Projects/ms/deploy/k8s/observability-config/grafana/).
 
 ---
 

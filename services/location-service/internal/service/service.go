@@ -12,10 +12,11 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"ms/location-service/internal/store"
 	locationv1 "ms/proto/gen/location/v1"
 	"ms/shared/events"
 	"ms/shared/geo"
-	"ms/location-service/internal/store"
+	"ms/shared/telemetry"
 )
 
 // Server implements locationv1.LocationServiceServer.
@@ -57,7 +58,7 @@ func (s *Server) UpdateLocation(ctx context.Context, req *locationv1.UpdateLocat
 		UpdatedAt: now,
 	}
 	if err := s.repo.Upsert(ctx, loc); err != nil {
-		s.log.Error("upsert location", "err", err, "driver_id", driverID)
+		s.log.ErrorContext(ctx, "upsert location", "err", err, "driver_id", driverID)
 		return nil, status.Error(codes.Internal, "failed to update location")
 	}
 
@@ -72,13 +73,13 @@ func (s *Server) UpdateLocation(ctx context.Context, req *locationv1.UpdateLocat
 			Timestamp: events.Now(),
 		}
 		if data, err := json.Marshal(evt); err != nil {
-			s.log.Error("marshal location event", "err", err, "driver_id", driverID)
-		} else if err := s.nc.Publish(events.DriverLocationSubject(driverID), data); err != nil {
-			s.log.Error("publish location event", "err", err, "driver_id", driverID)
+			s.log.ErrorContext(ctx, "marshal location event", "err", err, "driver_id", driverID)
+		} else if err := telemetry.PublishEvent(ctx, s.nc, events.DriverLocationSubject(driverID), "driver.location", data); err != nil {
+			s.log.ErrorContext(ctx, "publish location event", "err", err, "driver_id", driverID)
 		}
 	}
 
-	s.log.Debug("location updated", "driver_id", driverID, "lat", lat, "lng", lng)
+	s.log.DebugContext(ctx, "location updated", "driver_id", driverID)
 	return &locationv1.UpdateLocationResponse{Acknowledged: true, UpdatedAt: now}, nil
 }
 

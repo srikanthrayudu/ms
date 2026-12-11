@@ -21,19 +21,19 @@ import (
 	driverv1 "ms/proto/gen/driver/v1"
 	locationv1 "ms/proto/gen/location/v1"
 	ridev1 "ms/proto/gen/ride/v1"
-	"ms/shared/grpcclient"
-	"ms/shared/log"
-	"ms/shared/telemetry"
 	"ms/ride-service/internal/config"
 	"ms/ride-service/internal/service"
 	"ms/ride-service/internal/store"
+	"ms/shared/grpcclient"
+	"ms/shared/log"
+	"ms/shared/telemetry"
 )
 
 func main() {
 	cfg := config.Load()
 	logger := log.New("ride-service", cfg.LogLevel)
 
-	telemetry.Init("ride-service")
+	defer telemetry.Init("ride-service")()
 	telemetry.StartMetricsServer(cfg.MetricsAddr)
 
 	db, err := openDB(cfg.DBPath)

@@ -144,7 +144,7 @@ task compose:logs   # tail container logs
 task compose:down   # stop containers
 ```
 
-For full distributed tracing and metrics with Jaeger, Prometheus, and Grafana:
+For metrics, logs, and distributed tracing in Grafana:
 
 ```bash
 task compose:obs:up # launch with observability stack
@@ -246,28 +246,12 @@ imperative map updates to the browser over SSE.
 
 ## Observability
 
-### Prometheus metrics
+Prometheus scrapes the seven Go services and NATS, then copies samples to VictoriaMetrics.
+Vector collects container logs in VictoriaLogs. OpenTelemetry sends traces to VictoriaTraces
+and Jaeger. Grafana provisions all five data sources and the RideShare dashboard.
 
-Every service exposes a `/metrics` endpoint (Prometheus scrape format):
-
-| Service              | Metrics port |
-|----------------------|-------------|
-| api-gateway          | 8080        |
-| user-service         | 9090        |
-| driver-service       | 9091        |
-| location-service     | 9092        |
-| ride-service         | 9093        |
-| payment-service      | 9094        |
-| notification-service | 9095        |
-
-The observability stack (`task compose:obs:up`) starts Prometheus + Grafana + Jaeger
-pre-configured to scrape all services.
-
-### Distributed tracing (OpenTelemetry)
-
-All gRPC servers and clients use `otelgrpc` stats handlers for W3C TraceContext
-propagation. Set `OTEL_EXPORTER_OTLP_ENDPOINT` (or use Jaeger at `:4317`) to collect
-traces end-to-end across all services.
+See the [observability lab](docs/observability.md) for Compose and Kind setup, sample queries,
+and a walkthrough that connects a ride request to its trace and logs.
 
 ---
 

@@ -153,8 +153,10 @@ Here is a checklist of demonstrations you can present directly in Podman Desktop
 | Post-Deploy Smoke Test | `task k8s:smoke-test` | Trigger the automated verification Job and stream health check results |
 | Trigger CronJob | `task k8s:cron:trigger` | Manually run the maintenance CronJob immediately |
 | Tail Service Logs | `task k8s:logs -- <svc>` | Stream live logs for a specific service (e.g. `task k8s:logs -- api-gateway`) |
-| Port-Forward Metrics & UI | `task k8s:forward:obs` | Port-forward Jaeger (:16686) and Prometheus (:9090) to localhost |
+| Port-Forward Metrics & UI | `task k8s:forward:obs` | Grafana (:3000), Jaeger (:16686), and Prometheus (:9094) on localhost |
 | Chaos Self-Healing Test | `task k8s:chaos` | Terminate a random microservice pod to show Kubernetes instant self-healing |
 | Set Context Namespace | `task k8s:context` | Ensure kubectl and Podman Desktop active namespace is `rideshare` |
 | Delete K8s | `task k8s:delete` | Tear down Kubernetes deployment |
 | Check K8s | `task k8s:status` | Check pods, services, and ingress |
+
+For the Kind observability stack and cross-service debugging, see the [observability lab](observability.md).

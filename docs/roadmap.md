@@ -150,7 +150,7 @@ Also created a full Helm chart in `deploy/helm/rideshare/` supporting parameteri
 #### ✅ 2.5 Observability Stack
 
 - `docker-compose.observability.yml`: overlay including Jaeger (`:16686`), Prometheus (`:9090`), and Grafana (`:3000`)
-- `deploy/observability/prometheus.yml`: Prometheus scrape configuration
+- `deploy/k8s/observability-config/prometheus.yml`: Prometheus scrape configuration
 - Run: `task compose:obs:up` / `task compose:obs:down`
 
 ---
@@ -194,7 +194,7 @@ Every service now exposes a `/metrics` endpoint:
 - payment-service: port `9094`
 - notification-service: port `9095`
 
-Configure via `METRICS_ADDR` env var. Prometheus scrape config updated at `deploy/observability/prometheus.yml`.
+Configure via `METRICS_ADDR` env var. Prometheus scrape config updated at `deploy/k8s/observability-config/prometheus.yml`.
 
 **Step 4 — Carpooling / Pool Ride Matching** ✅
 

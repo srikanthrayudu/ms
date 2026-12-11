@@ -21,18 +21,19 @@ import (
 	"google.golang.org/grpc/health/grpc_health_v1"
 	_ "modernc.org/sqlite"
 
+	"ms/payment-service/internal/config"
+	"ms/payment-service/internal/service"
+	"ms/payment-service/internal/store"
 	paymentv1 "ms/proto/gen/payment/v1"
 	"ms/shared/events"
 	mslog "ms/shared/log"
 	"ms/shared/telemetry"
-	"ms/payment-service/internal/config"
-	"ms/payment-service/internal/service"
-	"ms/payment-service/internal/store"
 )
 
 func main() {
 	cfg := config.Load()
 	logger := mslog.New("payment-service", cfg.LogLevel)
+	defer telemetry.Init("payment-service")()
 
 	db, err := openDB(cfg.DBPath)
 	if err != nil {
@@ -61,23 +62,25 @@ func main() {
 		defer nc.Close()
 		// Subscribe to ride completion events and auto-charge.
 		if _, err := nc.Subscribe("rides.*.completed", func(m *nats.Msg) {
+			ctx, span := telemetry.StartEvent(m, "ride.completed")
+			defer span.End()
 			var ev events.RideEvent
 			if err := json.Unmarshal(m.Data, &ev); err != nil {
-				logger.Warn("parse ride event", "err", err)
+				logger.WarnContext(ctx, "parse ride event", "err", err)
 				return
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			defer cancel()
 			if _, err := repo.Create(ctx, &store.Payment{
-				ID:          "pay_nats_" + ev.RideID[:8],
+				ID:          "pay_nats_" + ev.RideID[:min(8, len(ev.RideID))],
 				RideID:      ev.RideID,
 				PassengerID: ev.PassengerID,
 				DriverID:    ev.DriverID,
 				Amount:      ev.Fare,
-				Status:    int(paymentv1.PaymentStatus_COMPLETED),
-				CreatedAt: time.Now().Unix(),
-				SettledAt: time.Now().Unix(),
-				Notes:     "auto-charged via NATS event",
+				Status:      int(paymentv1.PaymentStatus_COMPLETED),
+				CreatedAt:   time.Now().Unix(),
+				SettledAt:   time.Now().Unix(),
+				Notes:       "auto-charged via NATS event",
 			}); err != nil {
 				logger.Warn("auto-charge ride", "ride_id", ev.RideID, "err", err)
 			} else {
@@ -89,19 +92,21 @@ func main() {
 
 		// Subscribe to ride cancellation events to execute compensating refund transaction (Saga pattern).
 		if _, err := nc.Subscribe("rides.*.cancelled", func(m *nats.Msg) {
+			ctx, span := telemetry.StartEvent(m, "ride.cancelled")
+			defer span.End()
 			var ev events.RideEvent
 			if err := json.Unmarshal(m.Data, &ev); err != nil {
-				logger.Warn("parse cancelled ride event", "err", err)
+				logger.WarnContext(ctx, "parse cancelled ride event", "err", err)
 				return
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 			defer cancel()
 			if err := repo.UpdateStatus(ctx, ev.RideID, int(paymentv1.PaymentStatus_REFUNDED), "refunded on ride cancellation"); err != nil {
 				if !errors.Is(err, store.ErrNotFound) {
-					logger.Warn("refund ride payment error", "ride_id", ev.RideID, "err", err)
+					logger.WarnContext(ctx, "refund ride payment error", "ride_id", ev.RideID, "err", err)
 				}
 			} else {
-				logger.Info("refunded ride payment (compensation)", "ride_id", ev.RideID)
+				logger.InfoContext(ctx, "refunded ride payment (compensation)", "ride_id", ev.RideID)
 			}
 		}); err != nil {
 			logger.Warn("subscribe rides.*.cancelled", "err", err)
@@ -116,7 +121,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	telemetry.Init("payment-service")
 	telemetry.StartMetricsServer(cfg.MetricsAddr)
 	g := grpc.NewServer(telemetry.ServerStatsHandler())
 	grpc_health_v1.RegisterHealthServer(g, health.NewServer())

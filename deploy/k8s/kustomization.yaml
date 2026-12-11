@@ -19,8 +19,35 @@ resources:
   - api-gateway.yaml
   - ingress.yaml
   - observability.yaml
+  - telemetry-backends.yaml
+  - alertmanager.yaml
+  - vector.yaml
   - job-smoke-test.yaml
   - cronjob-maintenance.yaml
   - hpa.yaml
   - pdb.yaml
   - networkpolicy.yaml
+
+configMapGenerator:
+  - name: alertmanager-config
+    files:
+      - observability-config/alertmanager.yml
+  - name: prometheus-config
+    files:
+      - observability-config/prometheus.yml
+      - observability-config/alerts.yml
+  - name: otel-collector-config
+    files:
+      - observability-config/otel-collector.yml
+  - name: vector-config
+    files:
+      - observability-config/vector.yml
+  - name: grafana-datasources
+    files:
+      - observability-config/grafana/provisioning/datasources/datasource.yml
+  - name: grafana-dashboards-provider
+    files:
+      - observability-config/grafana/provisioning/dashboards/dashboards.yml
+  - name: grafana-dashboards
+    files:
+      - observability-config/grafana/dashboards/rideshare-overview.json

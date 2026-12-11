@@ -75,20 +75,16 @@ task compose:logs
 task compose:down
 ```
 
-### Full Observability Stack (Jaeger + Prometheus + Grafana)
+### Observability
 
-To run the platform alongside Jaeger tracing, Prometheus scraping, and Grafana:
+Run `task compose:obs:up` for Prometheus, VictoriaMetrics, Vector, VictoriaLogs,
+OpenTelemetry Collector, VictoriaTraces, Jaeger, and Grafana. See the
+[observability lab](observability.md) for rootless Podman setup and the Kind workflow.
 
-```bash
-task compose:obs:up
-```
+- Grafana: http://localhost:3000
+- Prometheus: http://localhost:9094
+- Jaeger: http://localhost:16686
 
-Access points:
-- API Gateway: http://localhost:8080
-- Grafana: http://localhost:3000 (admin / admin)
-- Jaeger UI: http://localhost:16686
-- Prometheus: http://localhost:9090
-- NATS Dashboard: http://localhost:8222
 
 ### Kubernetes Deployment (Kustomize & Helm)
 

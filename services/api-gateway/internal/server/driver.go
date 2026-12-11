@@ -85,7 +85,7 @@ func (a *App) apiDriverLocation(w http.ResponseWriter, r *http.Request) {
 		DriverId: user.ID, Latitude: s.Lat, Longitude: s.Lng,
 	})
 	if err != nil {
-		a.log.Warn("update driver location", "err", err, "driver", user.ID)
+		a.log.WarnContext(r.Context(), "update driver location", "err", err, "driver", user.ID)
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -239,7 +239,7 @@ func (a *App) pushRideOffers(ctx context.Context, sse *datastar.ServerSentEventG
 	}
 	open, err := a.clients.Ride.ListOpenRides(ctx, &ridev1.ListOpenRidesRequest{Limit: 10})
 	if err != nil {
-		a.log.Warn("list open rides", "err", err)
+		a.log.WarnContext(ctx, "list open rides", "err", err)
 		return
 	}
 	_ = sse.PatchElements(renderRideOffers(open.GetRides(), driverID))

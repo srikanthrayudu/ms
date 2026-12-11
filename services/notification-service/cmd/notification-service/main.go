@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net"
 	"os"
 	"os/signal"
@@ -21,19 +22,20 @@ import (
 	"google.golang.org/grpc/health/grpc_health_v1"
 	_ "modernc.org/sqlite"
 
-	notificationv1 "ms/proto/gen/notification/v1"
-	"ms/shared/events"
-	mslog "ms/shared/log"
-	"ms/shared/telemetry"
 	"ms/notification-service/internal/config"
 	"ms/notification-service/internal/hub"
 	"ms/notification-service/internal/service"
 	"ms/notification-service/internal/store"
+	notificationv1 "ms/proto/gen/notification/v1"
+	"ms/shared/events"
+	mslog "ms/shared/log"
+	"ms/shared/telemetry"
 )
 
 func main() {
 	cfg := config.Load()
 	logger := mslog.New("notification-service", cfg.LogLevel)
+	defer telemetry.Init("notification-service")()
 
 	db, err := openDB(cfg.DBPath)
 	if err != nil {
@@ -73,7 +75,6 @@ func main() {
 		os.Exit(1)
 	}
 
-	telemetry.Init("notification-service")
 	telemetry.StartMetricsServer(cfg.MetricsAddr)
 	g := grpc.NewServer(telemetry.ServerStatsHandler())
 	grpc_health_v1.RegisterHealthServer(g, health.NewServer())
@@ -94,14 +95,16 @@ func main() {
 }
 
 // registerNATSSubscribers wires ride lifecycle and payment events to notifications.
-func registerNATSSubscribers(nc *nats.Conn, repo *store.Store, h *hub.Hub, logger interface{ Warn(string, ...any) }) {
+func registerNATSSubscribers(nc *nats.Conn, repo *store.Store, h *hub.Hub, logger *slog.Logger) {
 	// Listen on all ride events: rides.<id>.<type>
 	if _, err := nc.Subscribe("rides.>", func(m *nats.Msg) {
 		var ev events.RideEvent
 		if err := json.Unmarshal(m.Data, &ev); err != nil {
 			return
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, span := telemetry.StartEvent(m, "ride.notification")
+		defer span.End()
+		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
 
 		var title, body string
@@ -111,7 +114,7 @@ func registerNATSSubscribers(nc *nats.Conn, repo *store.Store, h *hub.Hub, logge
 		case events.RideMatched:
 			nType = notificationv1.NotificationType_RIDE_MATCHED
 			title = "Driver matched!"
-			body = fmt.Sprintf("Your driver is on the way. Ride %s", ev.RideID[:8])
+			body = fmt.Sprintf("Your driver is on the way. Ride %s", ev.RideID[:min(8, len(ev.RideID))])
 		case events.RideStarted:
 			nType = notificationv1.NotificationType_DRIVER_ARRIVED
 			title = "Driver is on the way"
@@ -127,7 +130,7 @@ func registerNATSSubscribers(nc *nats.Conn, repo *store.Store, h *hub.Hub, logge
 		case events.RideCancelled:
 			nType = notificationv1.NotificationType_RIDE_CANCELLED
 			title = "Ride cancelled"
-			body = fmt.Sprintf("Ride %s was cancelled.", ev.RideID[:8])
+			body = fmt.Sprintf("Ride %s was cancelled.", ev.RideID[:min(8, len(ev.RideID))])
 		default:
 			return
 		}
@@ -161,6 +164,9 @@ func registerNATSSubscribers(nc *nats.Conn, repo *store.Store, h *hub.Hub, logge
 					Title: title, Body: body, RideId: ev.RideID,
 					CreatedAt: n.CreatedAt,
 				})
+				logger.InfoContext(ctx, "ride notification created", "ride_id", ev.RideID, "event", ev.Type)
+			} else {
+				logger.WarnContext(ctx, "create ride notification", "ride_id", ev.RideID, "err", err)
 			}
 		}
 	}); err != nil {
